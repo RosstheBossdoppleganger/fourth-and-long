@@ -1306,6 +1306,7 @@ function throwTo(key, power) {
   const high = clamp(.4 + tdist * .06, .5, 1.8) + Math.max(0, tdist - 22) * .26 + (1.1 - pf) * (tdist > 22 ? 2.5 : .8);
   P.ball = { from: { x: qb.x, y: qb.y }, to, t: 0, dur: Math.max(.25, t), rec, pw, high, lead: !!lead };
   P.carrier = null; qb.vx = qb.vy = 0; ptr.active = false; P.charge = null;
+  qb.relT = performance.now(); qb.relTo = { x: to.x, y: to.y };   // drives the throwing motion in drawPlayer
   const deep = to.x - qb.x > 18;
   if (lead && lead.x < -1) say(`${callName(qb)} throws it back-shoulder to ${callName(rec)}...`);
   else say(`${callName(qb)} ${press < 2.5 ? 'under pressure, throws' : pw > 1 ? 'lets it fly' : pw > .9 ? 'fires' : pw < .4 ? 'lofts one' : 'throws'} ${deep ? 'deep ' : ''}for ${callName(rec)}${lead ? ', leading him' : ''}...`);
@@ -4739,7 +4740,80 @@ const VD = 20, CH = 10;   // camera sits 20 yd beyond the near sideline, 10 yd u
 let HZ = 0, F = 1, baseF = 1, camZoom = 1;   // camZoom < 1 pulls the camera back (pass plays)
 // spectators, back rows first so the front rows overlap them
 const crowd = Array.from({ length: 700 }, () => ({ x: Math.random(), r: Math.random(), c: Math.random() })).sort((a, b) => b.r - a.r);
-const trees = Array.from({ length: 70 }, (_, i) => ({ x: -30 + i * 2.8 + Math.random() * 2, h: 7 + Math.random() * 6, r: 2.5 + Math.random() * 2 }));
+// East Texas tree line: tall pines mixed with leafy oaks, each with its own clump shape; a hazy far row behind
+const mkTree = (x, far) => {
+  const pine = Math.random() < .55, h = (pine ? 7.5 : 6) + Math.random() * (pine ? 4 : 2.5), r = (pine ? 1.4 : 2.2) + Math.random() * 1.1;
+  const blobs = [];
+  if (pine) for (let i = 0; i < 7; i++) { const f = i / 6; blobs.push({ dx: (Math.random() - .5) * .5, h: h * (.45 + f * .55), rx: r * (1.05 - f * .75) * (.8 + Math.random() * .4), ry: r * .42 }); }
+  else for (let i = 0; i < 9; i++) { const a = Math.random() * 7, d = Math.random() * .6; blobs.push({ dx: Math.cos(a) * r * d, h: h * .78 + Math.sin(a) * r * d * .7, rx: r * (.45 + Math.random() * .3), ry: r * (.4 + Math.random() * .25) }); }
+  return { x, pine, h: far ? h * .8 : h, r, blobs, tone: Math.random() };
+};
+const trees = Array.from({ length: 95 }, (_, i) => mkTree(-40 + i * 2.15 + Math.random() * 1.6, false));
+const farTrees = Array.from({ length: 120 }, (_, i) => mkTree(-60 + i * 2 + Math.random() * 1.5, true));
+const clouds = Array.from({ length: 9 }, (_, i) => ({ x: -60 + i * 26 + Math.random() * 14, f: .15 + Math.random() * .5, s: .7 + Math.random() * .7,
+  puffs: Array.from({ length: 6 + (Math.random() * 5 | 0) }, (_, j, n) => ({ dx: (j / 9 - .5) * 9 + (Math.random() - .5) * 2, dy: -Math.random() * 1.6, r: 1.4 + Math.random() * 1.6 })) }));
+const BD_PX = 14, BD_X0 = -70, BD_X1 = 190, BD_HM = 26, BD = { key: '' };
+function bakeTrees(key, night, snow, gray) {
+  const mk = () => { const c = document.createElement('canvas'); c.width = (BD_X1 - BD_X0) * BD_PX; c.height = (BD_HM + 1) * BD_PX; return c; };
+  const pj = (x, y, h = 0) => ({ sx: (x - BD_X0) * BD_PX, sy: (BD_HM - h) * BD_PX, k: BD_PX });
+  BD.far = BD.far || mk(); BD.near = BD.near || mk(); BD.key = key;
+  let c = BD.far.getContext('2d'); c.clearRect(0, 0, BD.far.width, BD.far.height);
+  c.fillStyle = night ? '#0a140f' : snow ? '#8fa2a0' : gray ? '#6f8577' : '#6d9277';
+  for (const t of farTrees) {
+    c.beginPath();
+    for (const u of t.blobs) { const p = pj(t.x + u.dx, -48, u.h * .9); c.moveTo(p.sx + u.rx * p.k, p.sy); c.ellipse(p.sx, p.sy, u.rx * p.k, u.ry * p.k * 1.2, 0, 0, 7); }
+    c.fill();
+    const g = pj(t.x, -48), m = pj(t.x, -48, t.h * .45); c.fillRect(g.sx - 3 * g.k, m.sy, 6 * g.k, g.sy - m.sy + 1);
+  }
+  c = BD.near.getContext('2d'); c.clearRect(0, 0, BD.near.width, BD.near.height);
+  for (const t of trees) {
+    const b = pj(t.x, -34);
+    const pal = night ? ['#07100b', '#0c1a12', '#11231a'] : t.pine
+      ? (snow ? ['#2c4436', '#3f5c48', '#5c7a63'] : ['#1d3a24', '#2a4d2f', t.tone < .5 ? '#3f6a3c' : '#4a7340'])
+      : (snow ? ['#3b4f40', '#516a55', '#6e8a70'] : ['#25472a', '#386236', t.tone < .5 ? '#5a8a46' : '#6b9450']);
+    const top = pj(t.x, -34, t.pine ? t.h * .95 : t.h * .62);
+    c.strokeStyle = night ? '#120d0a' : '#4a3626'; c.lineWidth = (t.pine ? .32 : .42) * b.k;
+    c.beginPath(); c.moveTo(b.sx, b.sy); c.lineTo(top.sx, top.sy); c.stroke();
+    for (let layer = 0; layer < 3; layer++) {
+      c.fillStyle = pal[layer]; c.beginPath();
+      for (const u of t.blobs) {
+        const s = layer === 0 ? 1 : layer === 1 ? .78 : .5, lift = layer * .22 * u.ry, side = -layer * .2 * u.rx;
+        const p = pj(t.x + u.dx + side, -34, u.h + lift);
+        c.moveTo(p.sx + u.rx * s * p.k, p.sy); c.ellipse(p.sx, p.sy, u.rx * s * p.k, u.ry * s * p.k, 0, 0, 7);
+      }
+      c.fill();
+    }
+    if (snow) { c.fillStyle = 'rgba(240,244,248,.8)'; c.beginPath(); for (const u of t.blobs) { const p = pj(t.x + u.dx, -34, u.h + u.ry * .5); c.moveTo(p.sx + u.rx * .6 * p.k, p.sy); c.ellipse(p.sx, p.sy, u.rx * .6 * p.k, u.ry * .25 * p.k, 0, 0, 7); } c.fill(); }
+  }
+}
+function drawBackdrop(day, gray, now) {
+  const snow = WX.weather === 'snow', night = !day;
+  const ground = proj(0, -34), topY = proj(0, -34, 11).sy, K = ground.k;
+  // clouds drift slowly across the sky, softly shaded underneath
+  const nC = gray ? clouds.length : night ? 4 : 6;
+  for (let i = 0; i < nC; i++) {
+    const c = clouds[i], span = 240;
+    let wx = ((c.x + now * .35) % span + span) % span - 60;
+    const p = proj(wx, -34), sx = p.sx, sy = Math.max(10, topY * (.3 + c.f * .75)), sz = K * c.s * (gray ? .9 : .6);
+    if (sx < -20 * sz || sx > W + 20 * sz) continue;
+    const under = night ? 'rgba(20,26,34,.55)' : gray ? 'rgba(112,122,134,.85)' : 'rgba(196,210,226,.9)';
+    const over = night ? 'rgba(38,46,58,.5)' : gray ? 'rgba(160,170,180,.9)' : 'rgba(255,255,255,.93)';
+    for (const [col, off] of [[under, .35], [over, 0]]) {
+      ctx.fillStyle = col; ctx.beginPath();
+      for (const u of c.puffs) { ctx.moveTo(sx + u.dx * sz + u.r * sz, sy + (u.dy + off) * sz); ctx.arc(sx + u.dx * sz, sy + (u.dy + off) * sz, u.r * sz, 0, 7); }
+      ctx.fill();
+    }
+  }
+  // tree rows come from pictures drawn once (redrawn only when the weather or time of day changes), so phones stay smooth
+  const key = WX.time + WX.weather;
+  if (BD.key !== key) bakeTrees(key, night, snow, gray);
+  for (const [img, y] of [[BD.far, -48], [BD.near, -34]]) {
+    const p = proj(BD_X0, y), s = p.k / BD_PX;
+    ctx.drawImage(img, p.sx, p.sy - BD_HM * p.k, img.width * s, img.height * s);
+  }
+  // a little haze where the trees meet the ground
+  if (day) { const hz = ctx.createLinearGradient(0, topY, 0, ground.sy); hz.addColorStop(0, 'rgba(220,232,240,0)'); hz.addColorStop(1, gray ? 'rgba(200,208,214,.35)' : 'rgba(220,234,244,.22)'); ctx.fillStyle = hz; ctx.fillRect(0, topY, W, ground.sy - topY); }
+}
 function resize() {
   const r = stage.getBoundingClientRect();
   DPR = Math.min(2, devicePixelRatio || 1); W = r.width; H = r.height;
@@ -4936,8 +5010,7 @@ function drawField() {
   else { sky.addColorStop(0, '#5b97d6'); sky.addColorStop(.6, '#9cc7ee'); sky.addColorStop(1, '#cfe6f7'); }
   ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
   // tree line
-  ctx.fillStyle = day ? (WX.weather === 'snow' ? '#4d6656' : '#2f5a33') : '#0c1a12';
-  for (const t of trees) { const p = proj(t.x, -34, t.h); if (p.sx < -50 || p.sx > W + 50) continue; ctx.beginPath(); ctx.arc(p.sx, p.sy, t.r * p.k, 0, 7); ctx.fill(); }
+  drawBackdrop(day, gray, performance.now() / 1000);
   const back = proj(0, -34);
   ctx.fillStyle = WX.weather === 'snow' ? (day ? '#dfe5ea' : '#3a4650') : day ? '#3f7a3c' : '#16301a'; ctx.fillRect(0, back.sy, W, H - back.sy);
   drawFence(performance.now() / 1000);
@@ -5273,7 +5346,15 @@ function drawPlayer(e, col, ring, hasBall) {
   const skin = SKIN[(e.num * 7 + (off ? 0 : 3)) % SKIN.length];
   const spd = Math.hypot(e.vx, e.vy);
   if (e.dir == null) e.dir = off ? 0 : Math.PI;
-  if (spd > .8 && !e.fall && !e.inTackle && !(e.spinT > 0) && !e.lockDir) {
+  // quarterback: squared up to the field while he holds it, then turned toward his receiver as he lets it go
+  const nowMs = performance.now();
+  const isQB = !!(P && G.phase === 'live' && e === (P.passer || P.qb) && !e.fall && !e.inTackle);
+  const relS = isQB && e.relT ? (nowMs - e.relT) / 1000 : 9;
+  const qbHold = isQB && hasBall && canThrow(), qbRel = isQB && relS < .55;
+  if (qbHold || qbRel) {
+    const want = qbRel && e.relTo ? Math.atan2(e.relTo.y - e.y, e.relTo.x - e.x) * .5 : 0;   // half-turned toward the throw
+    const d = want - e.dir; e.dir += Math.atan2(Math.sin(d), Math.cos(d)) * .3;
+  } else if (spd > .8 && !e.fall && !e.inTackle && !(e.spinT > 0) && !e.lockDir) {
     const d = Math.atan2(e.vy, e.vx) - e.dir;
     e.dir += Math.atan2(Math.sin(d), Math.cos(d)) * .25;
   }
@@ -5412,6 +5493,13 @@ function drawPlayer(e, col, ring, hasBall) {
     band(.3, shade(kit.band, dk));
     if (kit.band2) band(.38, shade(kit.band2, dk));
     hand(el, hd, shade(kit.glove, dk), pose === 'down' ? 'open' : carry ? 'fist' : punch ? (e.point ? 'point' : 'open') : 'fist', k);
+    if (pose && pose.ball) {                   // quarterback: the ball in his throwing hand, nose pointed where the forearm points
+      const ang = Math.atan2(hd.y - el.y, hd.x - el.x);
+      ctx.fillStyle = '#7a3f17'; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = Math.max(1, .03 * k);
+      ctx.beginPath(); ctx.ellipse(hd.x, hd.y, Math.max(3, .15 * k), Math.max(2, .09 * k), ang, 0, 7); ctx.fill(); ctx.stroke();
+      ctx.strokeStyle = '#f3e6d6'; ctx.lineWidth = Math.max(1, .02 * k);
+      ctx.beginPath(); ctx.moveTo(hd.x - Math.cos(ang) * .05 * k, hd.y - Math.sin(ang) * .05 * k); ctx.lineTo(hd.x + Math.cos(ang) * .05 * k, hd.y + Math.sin(ang) * .05 * k); ctx.stroke();
+    }
   }
   function torso() {
     const hc = P3(0, 0, hipH), sc = P3(su, 0, sh);
@@ -5581,7 +5669,15 @@ function drawPlayer(e, col, ring, hasBall) {
         line([[.35, -.04], [.375, .1], [.32, .22], [.2, .26]], cl, .042);
         ctx.restore();
       }
-      if (MOUTH) { ctx.fillStyle = MOUTH; ctx.strokeStyle = "rgba(0,0,0,.4)"; ctx.lineWidth = Math.max(1, .01 * S); ctx.beginPath(); ctx.ellipse(X(.3), X(.16), X(.05), X(.032), .3, 0, 7); ctx.fill(); ctx.stroke(); }   // mouthpiece hanging off the cage
+      if (MOUTH) {   // mouthpiece hanging out of his mouth, through the cage, dangling on its strap
+        const sw = Math.sin(performance.now() / 260 + (e.num || 0)) * .12;
+        ctx.save(); ctx.strokeStyle = "rgba(0,0,0,.45)"; ctx.lineWidth = Math.max(1, .012 * S);
+        ctx.fillStyle = MOUTH; ctx.beginPath(); ctx.ellipse(X(.27), X(.15), X(.045), X(.028), .2, 0, 7); ctx.fill(); ctx.stroke();
+        ctx.translate(X(.31), X(.17)); ctx.rotate(.55 + sw);
+        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(0, X(-.05), X(.3), X(.1), X(.05)) : ctx.rect(0, X(-.05), X(.3), X(.1)); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.fillRect(X(.05), X(-.03), X(.2), X(.02));
+        ctx.restore();
+      }
       if (kit.decal && k > 10) {
         ctx.save(); ctx.translate(X(-.05), X(.03)); ctx.scale(side, 1);
         ctx.font = `800 ${.22 * S}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
@@ -5628,7 +5724,14 @@ function drawPlayer(e, col, ring, hasBall) {
         ctx.restore();
       }
       ctx.fillStyle = '#eeeeee'; ctx.beginPath(); ctx.ellipse(0, X(.265), X(.06), X(.025), 0, 0, 7); ctx.fill();   // chin cup
-      if (MOUTH) { ctx.fillStyle = MOUTH; ctx.beginPath(); ctx.ellipse(X(.04), X(.17), X(.055), X(.03), 0, 0, 7); ctx.fill(); }   // mouthpiece
+      if (MOUTH) {   // mouthpiece hanging out of his mouth and down past the chin
+        const sw = Math.sin(performance.now() / 260 + (e.num || 0)) * .1;
+        ctx.save(); ctx.fillStyle = MOUTH; ctx.strokeStyle = "rgba(0,0,0,.45)"; ctx.lineWidth = Math.max(1, .012 * S);
+        ctx.translate(X(.04), X(.15)); ctx.rotate(sw);
+        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(X(-.05), 0, X(.1), X(.3), X(.05)) : ctx.rect(X(-.05), 0, X(.1), X(.3)); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.fillRect(X(-.03), X(.05), X(.02), X(.2));
+        ctx.restore();
+      }
       ctx.strokeStyle = "rgba(255,255,255,.16)"; ctx.lineWidth = Math.max(1, .035 * S);
       ctx.beginPath(); ctx.moveTo(X(-.22), X(-.14)); ctx.quadraticCurveTo(X(-.17), X(-.29), X(-.02), X(-.3)); ctx.stroke();
     } else {
@@ -5649,13 +5752,28 @@ function drawPlayer(e, col, ring, hasBall) {
   const ballIn = P && P.ball && !P.ball.pitch && P.ball.rec === e && P.ball.dur - P.ball.t < .3;
   const catchPose = e.dive ? 'dive' : ballIn ? 'catch' : null;
   const reach = !e.dive && e.oneHand > performance.now();
+  // throwing motion (throwing arm is the near one, other arm points at the target):
+  //   holding: ball up at the chest in both hands; winding up: arm cocked back, ball by the ear;
+  //   release: the arm whips forward over the top and follows through across the body
+  let qbA = null, qbB = null;
+  const mix = (a, b, f) => a + (b - a) * f;
+  if (qbRel) {
+    const f = Math.min(1, relS / .38), ez = 1 - (1 - f) * (1 - f);
+    qbA = { c: mix(-2.1, -5.0, ez), bend: mix(-1.1, .35, ez), ball: relS < .06 };
+    qbB = { c: mix(1.5, .5, ez), bend: mix(.2, 1.1, ez) };
+  } else if (qbHold) {
+    const f = P.charge ? Math.min(1, (nowMs - P.charge.start) / 300) : 0;
+    qbA = { c: mix(.75, -2.1, f), bend: mix(1.2, -1.1, f), ball: true };
+    qbB = { c: mix(.75, 1.5, f), bend: mix(1.2, .2, f) };
+  }
+  if (qbA && fx < 0) [qbA, qbB] = [qbB, qbA];    // facing left, the near arm is the other one
   const parts = [
     { d: .12 * fx, f: n => leg(.12, legBack + tuckA + st * .7 + rd * (RD ? RD.a1 : 0), n, ph) },
     { d: -.12 * fx, f: n => leg(-.12, legBack * .9 + tuckA + st * .35 + rd * (RD ? RD.a2 : 0), n, ph + Math.PI) },     // opposite stride, staggered stance
     { d: .3 * fx + .01, f: n => arm(BLD.armV, -swing * 1.1, n, hasBall && fx >= 0, !st && (e.blocking || e.wrap || (e.point && !(hasBall && fx >= 0))),
-        e.celA1 || (reach ? 'reach' : catchPose || (st > .5 ? (fx >= 0 ? 'down' : 'rest') : rd > .5 ? RD.arms : null))), arm: 1 },
+        e.celA1 || qbA || (reach ? 'reach' : catchPose || (st > .5 ? (fx >= 0 ? 'down' : 'rest') : rd > .5 ? RD.arms : null))), arm: 1 },
     { d: -.3 * fx + .01, f: n => arm(-BLD.armV, swing * 1.1, n, hasBall && fx < 0, !st && (e.blocking || e.wrap || (e.point && !(hasBall && fx < 0))),
-        e.celA2 || catchPose || (st > .5 ? (fx < 0 ? 'down' : 'rest') : rd > .5 ? RD.arms : null)), arm: 1 }
+        e.celA2 || qbB || catchPose || (st > .5 ? (fx < 0 ? 'down' : 'rest') : rd > .5 ? RD.arms : null)), arm: 1 }
   ].sort((a, b) => a.d - b.d);
   for (const q of parts) if (q.d < 0) q.f(false);
   torso();
