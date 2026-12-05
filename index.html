@@ -1271,12 +1271,12 @@ function fgDist() { return Math.round(110 - G.los + 17); }
 let FGK = null;
 stage.addEventListener("pointerdown", e => { if (G && G.phase === "fgkick" && FGK) { e.preventDefault(); e.stopPropagation(); fgPress(); } }, true);   // phones: tap anywhere on the field
 addEventListener("keydown", e => { if (G && G.phase === "fgkick" && FGK && (e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); fgPress(); } }, true);
-function kickFG() {
-  const d = fgDist();
-  if (aiOff() || NET.on || TWO) return kickFGInstant(d);       // the computer's kicks (and online games) stay quick
+function kickFG(xpDist) {
+  const xp = xpDist != null, d = xp ? xpDist : fgDist();         // xpDist: an extra point after a touchdown
+  if (!xp && (aiOff() || NET.on || TWO)) return kickFGInstant(d);       // the computer's kicks (and online games) stay quick
   const leg = rt('k', 'leg') - 5, wx = WX.weather === 'snow' ? .9 : WX.weather === 'rain' ? .5 : 0;
   FGK = {
-    d, stage: 'aim', t0: performance.now(), aim: 0, pow: 0,
+    d, xp, stage: 'aim', t0: performance.now(), aim: 0, pow: 0,
     aimSpd: 2.1 + (G.diff === 'hard' ? .5 : G.diff === 'easy' ? -.4 : 0) + wx * .6,
     powSpd: 2.4 + (G.diff === 'hard' ? .4 : 0),
     need: clamp((d - 12) / (52 + leg * 2.5), .15, 1),            // how much leg this distance takes
@@ -1307,6 +1307,14 @@ function fgPress() {
 }
 function fgFinish() {
   const f = FGK; FGK = null; G.phase = 'dead';
+  if (f.xp) {                                         // extra point: +1, then on with the game like before
+    G.phase = 'cpu';
+    if (f.good) { G.you += 1; hypeUp(.4); }
+    updateHUD(); showBanner(f.good ? 'Extra point is good. +1' : `The extra point is no good${f.short ? ': short' : f.off < 0 ? ': wide left' : ': wide right'}!`);
+    clearTimeout(pendingTimer);
+    pendingTimer = setTimeout(() => { hideBanner(); afterConversion(); }, 1600);
+    return;
+  }
   if (f.good) { G.you += 3; finish(`${f.d}-yard field goal is good! +3`, 6, 25); }
   else finish(`${f.d}-yard field goal is no good${f.short ? ': short' : f.off < 0 ? ': wide left' : ': wide right'}.`, 6, clamp(Math.round(117 - G.los), 20, 99));
 }
@@ -1389,7 +1397,7 @@ function drawFGKick() {
   ctx.fillStyle = '#fff'; ctx.fillRect(px - 8, py + ph * (1 - f.need) - 1.5, 36, 3);
   ctx.font = `700 ${Math.max(14, H * .03)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 4;
-  const tip = f.stage === 'aim' ? `${f.d}-yard try. ${TOUCH ? 'Tap' : 'Press Space'} to set the aim (stop in the green)`
+  const tip = f.stage === 'aim' ? `${f.xp ? 'Extra point' : f.d + '-yard try'}. ${TOUCH ? 'Tap' : 'Press Space'} to set the aim (stop in the green)`
     : f.stage === 'pow' ? `${TOUCH ? 'Tap' : 'Press Space'} to kick: get the power past the white line`
     : t > 1.35 * f.reach ? (f.good ? "IT'S GOOD!" : f.short ? 'Short!' : f.off < 0 ? 'Wide left!' : 'Wide right!') : '';
   if (tip) { ctx.strokeText(tip, W / 2, 14); ctx.fillText(tip, W / 2, 14); }
@@ -2419,6 +2427,7 @@ function conversionChoice() {
   ($('xp') || $('two')).focus();
 }
 function extraPoint() {
+  if (!NET.on && !TWO) return kickFG(20);           // you kick it yourself with the meter, from behind the kicker
   const good = Math.random() < .95;
   if (good) { G.you += 1; hypeUp(.4); }
   updateHUD(); showBanner(good ? 'Extra point is good. +1' : 'The extra point is no good!');
@@ -5815,7 +5824,7 @@ function drawPlayer(e, col, ring, hasBall) {
       }
       if (MOUTH) {   // mouthpiece hanging out of his mouth, out through the cage and down past the chin (big enough to see in a game)
         const sw = Math.sin(performance.now() / 260 + (e.num || 0)) * .15;
-        const L = HANG ? Math.max(6, .72 * S) : Math.max(2.5, .2 * S), Wd = Math.max(2.5, .2 * S);
+        const L = HANG ? Math.max(4.5, .52 * S) : Math.max(2, .16 * S), Wd = Math.max(2, .15 * S);
         ctx.save(); ctx.fillStyle = MOUTH; ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = Math.max(1, .02 * S);
         ctx.translate(X(.29), X(.13)); ctx.rotate(1.2 + sw);
         ctx.beginPath(); ctx.roundRect ? ctx.roundRect(0, -Wd / 2, L, Wd, Wd / 2) : ctx.rect(0, -Wd / 2, L, Wd); ctx.fill(); ctx.stroke();
@@ -5870,7 +5879,7 @@ function drawPlayer(e, col, ring, hasBall) {
       ctx.fillStyle = '#eeeeee'; ctx.beginPath(); ctx.ellipse(0, X(.265), X(.06), X(.025), 0, 0, 7); ctx.fill();   // chin cup
       if (MOUTH) {   // mouthpiece hanging out of his mouth and down past the chin (big enough to see in a game)
         const sw = Math.sin(performance.now() / 260 + (e.num || 0)) * .12;
-        const L = HANG ? Math.max(6, .72 * S) : Math.max(2.5, .2 * S), Wd = Math.max(2.5, .2 * S);
+        const L = HANG ? Math.max(4.5, .52 * S) : Math.max(2, .16 * S), Wd = Math.max(2, .15 * S);
         ctx.save(); ctx.fillStyle = MOUTH; ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = Math.max(1, .02 * S);
         ctx.translate(X(.04), X(.12)); ctx.rotate(sw);
         ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-Wd / 2, 0, Wd, L, Wd / 2) : ctx.rect(-Wd / 2, 0, Wd, L); ctx.fill(); ctx.stroke();
