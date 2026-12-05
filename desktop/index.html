@@ -5827,7 +5827,7 @@ function drawPlayer(e, col, ring, hasBall) {
       }
       if (MOUTH) {   // mouthpiece hanging out of his mouth, out through the cage and down past the chin (big enough to see in a game)
         const sw = Math.sin(performance.now() / 260 + (e.num || 0)) * .15;
-        const L = HANG ? Math.max(3.5, .38 * S) : Math.max(1.6, .13 * S), Wd = Math.max(1.6, .12 * S);
+        const L = HANG ? Math.max(2.6, .27 * S) : Math.max(1.3, .1 * S), Wd = Math.max(1.3, .1 * S);
         ctx.save(); ctx.fillStyle = MOUTH; ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = Math.max(1, .02 * S);
         ctx.translate(X(.29), X(.13)); ctx.rotate(1.2 + sw);
         ctx.beginPath(); ctx.roundRect ? ctx.roundRect(0, -Wd / 2, L, Wd, Wd / 2) : ctx.rect(0, -Wd / 2, L, Wd); ctx.fill(); ctx.stroke();
@@ -5882,7 +5882,7 @@ function drawPlayer(e, col, ring, hasBall) {
       ctx.fillStyle = '#eeeeee'; ctx.beginPath(); ctx.ellipse(0, X(.265), X(.06), X(.025), 0, 0, 7); ctx.fill();   // chin cup
       if (MOUTH) {   // mouthpiece hanging out of his mouth and down past the chin (big enough to see in a game)
         const sw = Math.sin(performance.now() / 260 + (e.num || 0)) * .12;
-        const L = HANG ? Math.max(3.5, .38 * S) : Math.max(1.6, .13 * S), Wd = Math.max(1.6, .12 * S);
+        const L = HANG ? Math.max(2.6, .27 * S) : Math.max(1.3, .1 * S), Wd = Math.max(1.3, .1 * S);
         ctx.save(); ctx.fillStyle = MOUTH; ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = Math.max(1, .02 * S);
         ctx.translate(X(.04), X(.12)); ctx.rotate(sw);
         ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-Wd / 2, 0, Wd, L, Wd / 2) : ctx.rect(-Wd / 2, 0, Wd, L); ctx.fill(); ctx.stroke();
