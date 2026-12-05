@@ -428,6 +428,7 @@ const timeLeftInHalf = () => (G.q <= 2 ? (2 - G.q) : (4 - G.q)) * QLEN + G.clock
 /* ---------- play construction ---------- */
 const SPEED_UP = 1.4;    // everyone on the field runs 40% faster than the original speeds
 const CARRIER_SPEED = .96; // the ball carrier runs a touch slower (4%) than his normal speed
+const CPU_CARRIER = 1.1;   // the computer's ball carrier gets this much extra speed, and your defenders top out just under him
 function mk(team, role, x, y, spd, extra) {
   return Object.assign({ team, role, x, y, vx: 0, vy: 0, spd: spd * SPEED_UP, stun: 0, eng: null, immune: 0, tried: false }, extra || {});
 }
@@ -1260,12 +1261,133 @@ function callPlay(type) {
   renderRail(true);
 }
 function fgDist() { return Math.round(110 - G.los + 17); }
+/* ---------- field goal kicking: you stand behind the kicker, set the aim, then the power ---------- */
+let FGK = null;
+stage.addEventListener("pointerdown", e => { if (G && G.phase === "fgkick" && FGK) { e.preventDefault(); e.stopPropagation(); fgPress(); } }, true);   // phones: tap anywhere on the field
+addEventListener("keydown", e => { if (G && G.phase === "fgkick" && FGK && (e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); fgPress(); } }, true);
 function kickFG() {
   const d = fgDist();
+  if (aiOff() || NET.on || TWO) return kickFGInstant(d);       // the computer's kicks (and online games) stay quick
+  const leg = rt('k', 'leg') - 5, wx = WX.weather === 'snow' ? .9 : WX.weather === 'rain' ? .5 : 0;
+  FGK = {
+    d, stage: 'aim', t0: performance.now(), aim: 0, pow: 0,
+    aimSpd: 2.1 + (G.diff === 'hard' ? .5 : G.diff === 'easy' ? -.4 : 0) + wx * .6,
+    powSpd: 2.4 + (G.diff === 'hard' ? .4 : 0),
+    need: clamp((d - 12) / (52 + leg * 2.5), .15, 1),            // how much leg this distance takes
+    spread: 2.6 + d * .12 - leg * .15,                             // how far off a bad aim sends it at the posts
+    wob: wx * .06
+  };
+  G.phase = 'fgkick'; renderRail(true);
+}
+function kickFGInstant(d) {
   const p = clamp(1.04 - (d - 20) * .021 - (G.diff === 'hard' ? .05 : 0) - (WX.weather === 'snow' ? .1 : WX.weather === 'rain' ? .06 : 0) + (rt('k', 'leg') - 5) * .025, .05, .98);
   G.phase = 'dead';
   if (Math.random() < p) { G.you += 3; finish(`${d}-yard field goal is good. +3`, 6, 25); }
   else finish(`${d}-yard field goal is no good.`, 6, clamp(Math.round(117 - G.los), 20, 99));
+}
+function fgPress() {
+  const f = FGK; if (!f) return;
+  const now = performance.now(), t = (now - f.t0) / 1000;
+  if (f.stage === 'aim') { f.aim = Math.sin(t * f.aimSpd); f.stage = 'pow'; f.t0 = now; }
+  else if (f.stage === 'pow') {
+    f.pow = .5 - .5 * Math.cos(t * f.powSpd);
+    f.stage = 'fly'; f.t0 = now;
+    const off = (f.aim + rnd(-f.wob, f.wob)) * f.spread;            // where it crosses the goal line, sideways
+    f.short = f.pow < f.need;
+    f.good = !f.short && Math.abs(off) < 3.0;                        // uprights are 6.2 yards apart
+    f.off = off;
+    f.reach = f.short ? Math.max(.35, f.pow / f.need) : 1.15;        // short kicks fall early
+  }
+}
+function fgFinish() {
+  const f = FGK; FGK = null; G.phase = 'dead';
+  if (f.good) { G.you += 3; finish(`${f.d}-yard field goal is good! +3`, 6, 25); }
+  else finish(`${f.d}-yard field goal is no good${f.short ? ': short' : f.off < 0 ? ': wide left' : ': wide right'}.`, 6, clamp(Math.round(117 - G.los), 20, 99));
+}
+function drawFGKick() {
+  const f = FGK; if (!f) return;
+  const now = performance.now(), t = (now - f.t0) / 1000;
+  const HOR = H * .36, ZP = 4 + f.d;                                 // horizon; posts at the end of the kick
+  const S = (x, z, h = 0) => { const s = H * .95 / (z + 3); return { x: W / 2 + x * s, y: HOR + (2.1 - h) * s, s }; };
+  const day = WX.time === 'day';
+  const sky = ctx.createLinearGradient(0, 0, 0, HOR);
+  sky.addColorStop(0, day ? '#5b97d6' : '#03050a'); sky.addColorStop(1, day ? '#cfe6f7' : '#0b140f');
+  ctx.fillStyle = sky; ctx.fillRect(0, 0, W, HOR + 2);
+  // stands behind the end zone, then the field running away from you
+  ctx.fillStyle = day ? '#7d868d' : '#2a2f33'; ctx.fillRect(0, HOR - H * .06, W, H * .06);
+  for (let i = 0; i < 160; i++) { ctx.fillStyle = ['#c22', '#fff', '#2448b4', '#d9b38c'][i % 4]; ctx.fillRect((i * 97 % 1000) / 1000 * W, HOR - H * .055 + (i * 37 % 5) * H * .01, 2, 3); }
+  ctx.fillStyle = day ? '#3f8f3a' : '#1f4a22'; ctx.fillRect(0, HOR, W, H - HOR);
+  const quad = (x0, x1, z0, z1, col) => { const a = S(x0, z0), b = S(x1, z0), c = S(x1, z1), d = S(x0, z1); ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.fill(); };
+  quad(-26.7, 26.7, 0, ZP + 1, day ? '#45a23f' : '#24602a');
+  quad(-26.7, 26.7, ZP - 10, ZP, '#2141a0');                          // the end zone
+  ctx.strokeStyle = 'rgba(255,255,255,.85)';
+  for (let z = ZP - 10; z > 0; z -= 5) { const a = S(-26.7, z), b = S(26.7, z); ctx.lineWidth = Math.max(1, a.s * .12); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+  for (const x of [-26.7, 26.7]) { const a = S(x, 0), b = S(x, ZP); ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+  // goalposts: yellow, crossbar 3.3 yds up, uprights 6.2 yds apart
+  const gp = (x, h) => S(x, ZP, h);
+  ctx.strokeStyle = '#ffd200'; ctx.lineCap = 'round';
+  const base = gp(0, 0), cb = gp(0, 3.33), L0 = gp(-3.08, 3.33), R0 = gp(3.08, 3.33), L1 = gp(-3.08, 13), R1 = gp(3.08, 13);
+  ctx.lineWidth = Math.max(3, base.s * .35); ctx.beginPath(); ctx.moveTo(base.x, base.y); ctx.lineTo(cb.x, cb.y); ctx.stroke();
+  ctx.lineWidth = Math.max(2, base.s * .22); ctx.beginPath(); ctx.moveTo(L0.x, L0.y); ctx.lineTo(R0.x, R0.y); ctx.moveTo(L0.x, L0.y); ctx.lineTo(L1.x, L1.y); ctx.moveTo(R0.x, R0.y); ctx.lineTo(R1.x, R1.y); ctx.stroke();
+  ctx.lineCap = 'butt';
+  // the line: their rush (arms up) and your blockers, then the holder and the kicker right in front of you
+  const guy = (x, z, jersey, pants, armsUp, kneel) => {
+    const g = S(x, z), s = g.s, hip = kneel ? .55 : 1.0, sh = hip + .7;
+    ctx.fillStyle = pants; ctx.fillRect(g.x - .22 * s, g.y - hip * s, .18 * s, hip * s); ctx.fillRect(g.x + .04 * s, g.y - hip * s, .18 * s, hip * s);
+    ctx.fillStyle = jersey; ctx.beginPath(); ctx.moveTo(g.x - .38 * s, g.y - sh * s); ctx.lineTo(g.x + .38 * s, g.y - sh * s); ctx.lineTo(g.x + .26 * s, g.y - hip * s); ctx.lineTo(g.x - .26 * s, g.y - hip * s); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = jersey; ctx.lineWidth = .16 * s; ctx.lineCap = 'round';
+    for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(g.x + sd * .34 * s, g.y - (sh - .05) * s); ctx.lineTo(g.x + sd * (armsUp ? .45 : .4) * s, g.y - (armsUp ? sh + .75 : sh - .55) * s); ctx.stroke(); }
+    ctx.lineCap = 'butt';
+    ctx.fillStyle = '#16181c'; ctx.beginPath(); ctx.arc(g.x, g.y - (sh + .2) * s, .2 * s, 0, 7); ctx.fill();
+  };
+  const rush = KIT.def || { jersey: '#7a1f2b', pants: '#ddd' }, me = KIT.off;
+  for (let i = -5; i <= 5; i++) guy(i * 1.05 + .3, 12.2, rush.jersey, rush.pants, Math.sin(now / 200 + i) > -.3, false);
+  for (let i = -5; i <= 5; i++) guy(i * 1.0, 11.2, me.jersey, me.pants, false, false);
+  // the ball
+  let bx = .15, bz = 4.2, bh = .25, spin = 0;
+  if (f.stage === 'fly') {
+    const dur = 1.35 * f.reach, u = Math.min(1, t / dur);
+    bz = 4.2 + (ZP - 4.2 + 3) * f.reach * u; bx = .15 + f.off * (bz - 4.2) / (ZP - 4.2);
+    bh = .25 + Math.sin(Math.PI * Math.min(1, u * (f.short ? 1 : .8))) * (4 + f.d * .14) * f.reach + (f.short ? 0 : u * 2.5);
+    spin = t * 14;
+    if (t > dur + .9) { fgFinish(); return; }
+  }
+  if (f.stage !== 'fly' || t < .25) guy(.55, 4.3, me.jersey, me.pants, false, true);   // holder
+  const kickT = f.stage === 'fly' ? Math.min(1, t / .2) : 0;
+  guy(-.9 + kickT * .9, 2.6 + kickT * 1.2, me.jersey, me.pants, false, false);         // the kicker steps into it
+  const B = S(bx, bz, bh), r = Math.max(2.5, B.s * .17);
+  ctx.save(); ctx.translate(B.x, B.y); ctx.rotate(f.stage === 'fly' ? spin : -.15);
+  ctx.fillStyle = '#8a4b1c'; ctx.strokeStyle = '#3d1f0a'; ctx.lineWidth = 1;
+  ctx.beginPath(); ctx.ellipse(0, 0, r * .62, r, 0, 0, 7); ctx.fill(); ctx.stroke();
+  ctx.strokeStyle = '#f3e6d6'; ctx.beginPath(); ctx.moveTo(0, -r * .45); ctx.lineTo(0, r * .45); ctx.stroke();
+  ctx.restore();
+  // aim: a dotted path from the ball to where it will cross the posts
+  const aimNow = f.stage === 'aim' ? Math.sin(t * f.aimSpd) : f.aim;
+  if (f.stage !== 'fly') {
+    ctx.fillStyle = f.stage === 'aim' ? 'rgba(255,255,255,.9)' : 'rgba(255,213,74,.95)';
+    for (let i = 1; i <= 14; i++) { const u = i / 14, z = 4.2 + (ZP - 4.2) * u, q = S(.15 + aimNow * f.spread * u, z, .25 + Math.sin(Math.PI * u * .8) * (4 + f.d * .14) + u * 2.5); ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(1.5, q.s * .12), 0, 7); ctx.fill(); }
+  }
+  // meters: aim along the bottom (green = between the uprights), power up the right side (line = what this kick needs)
+  const mw = Math.min(W * .6, 420), mx = W / 2 - mw / 2, my = H - 46;
+  ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(mx - 6, my - 8, mw + 12, 30);
+  ctx.fillStyle = '#c0392b'; ctx.fillRect(mx, my, mw, 14);
+  const ok = Math.min(1, 3.0 / f.spread);
+  ctx.fillStyle = '#2ecc71'; ctx.fillRect(mx + mw / 2 - ok * mw / 2, my, ok * mw, 14);
+  const ax = mx + mw / 2 + aimNow * mw / 2;
+  ctx.fillStyle = '#fff'; ctx.fillRect(ax - 3, my - 6, 6, 26);
+  const ph = Math.min(H * .5, 260), px = W - 52, py = H / 2 - ph / 2;
+  const powNow = f.stage === 'pow' ? .5 - .5 * Math.cos(t * f.powSpd) : f.stage === 'fly' ? f.pow : 0;
+  ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(px - 8, py - 8, 36, ph + 16);
+  const pg = ctx.createLinearGradient(0, py + ph, 0, py); pg.addColorStop(0, '#2ecc71'); pg.addColorStop(.6, '#f1c40f'); pg.addColorStop(1, '#e74c3c');
+  ctx.fillStyle = pg; ctx.fillRect(px, py + ph * (1 - powNow), 20, ph * powNow);
+  ctx.fillStyle = '#fff'; ctx.fillRect(px - 8, py + ph * (1 - f.need) - 1.5, 36, 3);
+  ctx.font = `700 ${Math.max(14, H * .03)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 4;
+  const tip = f.stage === 'aim' ? `${f.d}-yard try. ${TOUCH ? 'Tap' : 'Press Space'} to set the aim (stop in the green)`
+    : f.stage === 'pow' ? `${TOUCH ? 'Tap' : 'Press Space'} to kick: get the power past the white line`
+    : t > 1.35 * f.reach ? (f.good ? "IT'S GOOD!" : f.short ? 'Short!' : f.off < 0 ? 'Wide left!' : 'Wide right!') : '';
+  if (tip) { ctx.strokeText(tip, W / 2, 14); ctx.fillText(tip, W / 2, 14); }
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
 }
 function punt() {
   G.phase = 'dead';
@@ -1295,7 +1417,7 @@ function throwTo(key, power) {
   let press = 1e9;                                                // a rusher in his face makes it wobble
   for (const d of P.def) if (!d.eng && d.stun <= 0) press = Math.min(press, dist(d, qb));
   if (press < 2.5) err += 1.1;
-  if (aiOff()) err += .35 + Math.hypot(to.x - qb.x, to.y - qb.y) * .009;   // the computer's quarterback is a little less accurate
+  if (aiOff()) err += .22 + Math.hypot(to.x - qb.x, to.y - qb.y) * .006;   // the computer's quarterback is a little less accurate
   to = { x: to.x + rnd(-err, err), y: clamp(to.y + rnd(-err, err), .5, FW - .5) };
   if (pw > 1) {                                                   // overthrown: sails past him
     const dx = to.x - qb.x, dy = to.y - qb.y, n = Math.hypot(dx, dy) || 1, over = (pw - 1) * 14;
@@ -1428,7 +1550,7 @@ function update(dt) {
     if (aiOff()) [ix, iy] = aiRun(c);                                    // the computer is running it
     const m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; }
     const a = Math.min(1, dt * 10 * TRAC());
-    let cs = c.spd * CARRIER_SPEED;   // whoever has the ball runs a bit slower (same for both teams)
+    let cs = c.spd * CARRIER_SPEED * (aiOff() ? CPU_CARRIER : .93);   // yours runs 7% slower; theirs is quicker than your defenders (his requests)
     if (c.spinT > 0) {                           // spin move: whirl around, a little slower
       c.spinT -= dt; cs *= .82;
       c.dir = c.spinFrom + c.spinSide * (1 - Math.max(0, c.spinT) / .42) * Math.PI * 2;
@@ -1694,7 +1816,9 @@ function defender(d, c, dt, D) {
   if (you) {        // player 2 (or, online, whoever is on defense) is steering this one
     if (p.t < .12) { d.vx = d.vy = 0; return; }
     const [ix, iy] = yourVec();
-    const a = Math.min(1, dt * 10 * TRAC()), s = d.spd * (aiOff() ? 1.08 : 1.04);   // vs the computer your linebacker gets an extra step
+    const a = Math.min(1, dt * 10 * TRAC());
+    let s = d.spd * (aiOff() ? 1.08 : 1.04);   // vs the computer your linebacker gets an extra step
+    if (aiOff() && p.carrier && !canThrow()) s = Math.min(s, p.carrier.spd * CARRIER_SPEED * CPU_CARRIER * .94);   // ...but their runner is faster than you: take an angle
     d.vx += (ix * s - d.vx) * a; d.vy += (iy * s - d.vy) * a;
     if (Math.hypot(d.vx, d.vy) > .5) d.dir = Math.atan2(d.vy, d.vx);
     move(d, dt); return;
@@ -1731,8 +1855,9 @@ function defender(d, c, dt, D) {
     if (pursue && p.t > d.react * .5) {
       const dd = dist(d, c), lead = Math.min(.8, dd / d.spd * .6);
       tx = c.x + c.vx * lead; ty = c.y + c.vy * lead;
-      // chasing YOUR runner: no defender is faster than him (they need an angle to catch him, not a speed boost)
-      if (G.off !== 'cpu') spd = Math.min(spd, c.spd * CARRIER_SPEED * .97);
+      // chasing YOUR runner: their defenders are a step faster than him (his request)
+      if (G.off !== 'cpu') spd = Math.min(spd, c.spd * CARRIER_SPEED * .93 * 1.05);
+      else if (c !== p.qb || !canThrow()) spd = Math.min(spd, c.spd * CARRIER_SPEED * CPU_CARRIER * .94);   // their runner outruns your defenders too
     } else if (d.zone) {
       // zone: guard an area; drift toward the receiver who comes into it
       const z = d.zone, aware = aiOff(); let best = null, bd = z.deep ? (aware ? 18 : 14) : (aware ? 12 : 9);
@@ -1832,7 +1957,7 @@ function dropBall(b) {
 function stepLoose(dt) {
   const l = P.loose; if (l.rest) return;
   l.x += l.vx * dt; l.y += l.vy * dt; l.vh -= 14 * dt; l.h += l.vh * dt;
-  if (l.h < .12) { l.h = .12; l.vh = Math.abs(l.vh) * .42; l.vx *= .55; l.vy *= .55; if (l.vh < .6) { l.vh = 0; l.vx *= .9; l.vy *= .9; if (Math.hypot(l.vx, l.vy) < .2) l.rest = true; } }
+  if (l.h < .12) { l.h = .12; l.hit = true; l.vh = Math.abs(l.vh) * .42; l.vx *= .55; l.vy *= .55; if (l.vh < .6) { l.vh = 0; l.vx *= .9; l.vy *= .9; if (Math.hypot(l.vx, l.vy) < .2) l.rest = true; } }
 }
 function endPlay(kind, x, note) {
   if (P.over) return;
@@ -2165,6 +2290,7 @@ function pickDefense() {
 /* ---------- juke and spin ---------- */
 // dirX: +1 = juke right, -1 = juke left (arrow keys); nothing = cut away from the nearest defender (Space)
 function juke(dirX) {
+  if (G && G.phase === "fgkick") return fgPress();
   if (NET.guest) return netAct("juke", dirX);
   if ((NET.host || aiOff()) && !NET.remote && G && G.off !== "host") return;
   if (typeof dirX !== 'number') dirX = 0;
@@ -4110,23 +4236,34 @@ function aiThink() {
   const c = p.carrier; if (!c) return;
   const hard = G.diff === 'hard' ? 1 : G.diff === 'easy' ? -1 : 0;
   if (canThrow()) {
-    if (p.aiT == null) p.aiT = rnd(1.0, 1.8) - hard * .2;
+    // a smarter quarterback: he reads where each receiver WILL be when the ball gets there, how fast the
+    // nearest defenders are closing on that spot, likes throws that move the chains, and doesn't force it
+    if (p.aiT == null) p.aiT = rnd(.8, 1.4) - hard * .15;
     if (p.t < p.aiT) return;
-    let best = null, bs = -1;
+    const need = G.first - G.los, late = G.down >= 3;
+    let best = null, bs = -1e9, bsep = 0;
     for (const r of p.recs) {
       if (!r.route) continue;
-      let sep = 1e9; for (const d of p.def) sep = Math.min(sep, Math.hypot(d.x - r.x, d.y - r.y));
-      const s = sep + Math.max(0, r.x - p.L) * .04;   // open, and a little credit for going deep
-      if (s > bs) { bs = s; best = r; }
+      const t = Math.hypot(r.x - c.x, r.y - c.y) / (BALL_SPEED * 1.0);
+      const at = posAfter(r, t);
+      let sep = 1e9;
+      for (const d of p.def) { if (d.stun > 0) continue; const dd = Math.hypot(d.x - at.x, d.y - at.y) - Math.hypot(d.vx || 0, d.vy || 0) * t * .5; sep = Math.min(sep, dd); }
+      let s = sep + Math.max(0, at.x - p.L) * .03;
+      if (at.x - p.L >= need) s += late ? 1.6 : .5;            // past the sticks, extra on 3rd and 4th down
+      if (sep < 1.2) s -= 3;                                    // tight coverage: don't throw into it
+      if (s > bs) { bs = s; best = r; bsep = sep; }
     }
-    const pressure = p.def.some(d => !d.eng && !(d.stun > 0) && Math.hypot(d.x - c.x, d.y - c.y) < 2.3);
-    if (best && (bs > 2.8 - hard * .3 || pressure || p.t > 3.4)) {
-      // he doesn't always see the open man: about 1 time in 4 he throws to someone else
+    const pressure = p.def.some(d => !d.eng && !(d.stun > 0) && Math.hypot(d.x - c.x, d.y - c.y) < 2.6);
+    const ready = bsep > 2.4 - hard * .3 || (pressure && bsep > 1.3) || p.t > 3.6;
+    if (best && ready && bsep > .8) {
+      const miss = { easy: .15, normal: .08, hard: .03 }[G.diff] ?? .08;   // only now and then does he miss the open man
       const others = p.recs.filter(r => r.route && r !== best);
-      const tgt = others.length && Math.random() < .25 ? pick(others) : best;
-      aiDo(() => throwTo(tgt.key, rnd(.6, 1)));
+      const tgt = others.length && Math.random() < miss ? pick(others) : best;
+      const far = Math.hypot(tgt.x - c.x, tgt.y - c.y);
+      const pw = far < 14 ? rnd(.8, .95) : far < 25 ? rnd(.7, .88) : rnd(.6, .75);   // bullets short, touch deep
+      aiDo(() => throwTo(tgt.key, pw));
     }
-    else if (!best && p.t > 2.5) p.aiScramble = true;
+    else if ((pressure && p.t > 1.6) || p.t > 3.2) p.aiScramble = true;   // nobody open: take off and run
     return;
   }
   if (p.ball || p.kick || (p.aiMoveCd || 0) > p.t) return;
@@ -4147,7 +4284,7 @@ function cpuConv() {
   pendingTimer = setTimeout(() => { hideBanner(); two ? startTwoPoint() : extraPoint(); }, 1600);
 }
 
-function kickNow() { if (NET.guest) return netAct('kick'); if (P && P.ret === 'kickoff' && P.t < -.3) { P.t = -.3; P.kickGo = true; renderRail(true); } }
+function kickNow() { if (G && G.phase === "fgkick") return fgPress(); if (NET.guest) return netAct('kick'); if (P && P.ret === 'kickoff' && P.t < -.3) { P.t = -.3; P.kickGo = true; renderRail(true); } }
 function fairCatch() { if (NET.guest) return netAct('fair'); if (P && P.kick && P.ret === 'punt' && !P.fair) { P.fair = true; renderRail(true); } }
 const myOff = () => !G || (NET.on ? G.off === NET.role : G.off !== 'cpu');   // is it my turn on offense?
 const aiOff = () => !NET.on && !!G && G.off === 'cpu';                   // the computer has the ball and you're on defense
@@ -5323,7 +5460,7 @@ function limb(a, b, w0, w1, color, k, bulge = .14) {
 
 function drawPlayer(e, col, ring, hasBall) {
   const PLAYER_SCALE = 1.06;    // a little taller (1.3 was 7 feet)
-  const big = e.role === 'ol';                       // offensive linemen are the big, bulky men on the field
+  const big = e.role === "ol" || e.role === "dl";   // linemen on both sides are the big, bulky men on the field
   // body build: linemen are wide all over; everyone else has the athletic V shape
   // (broad padded shoulders, narrow waist, long arms with sleeves over the biceps, slim legs, smaller-looking helmet)
   let BLD = STYLE === 'chunky'
@@ -5590,6 +5727,7 @@ function drawPlayer(e, col, ring, hasBall) {
      Units are fractions of k; +x is the way he faces, +y is down. */
   const VISOR = off ? ['#0c1430', '#2f57d8', '#a23aa6', '#0c1430'] : ['#08080b', '#2a2a33', '#3a3a46', '#08080b'];
   const MOUTH = kit === KIT.off ? ["#3bd16f", "#ff5fb4", "#2f8bff"][(e.num || 0) % 3] : null;   // Bullard players: green, pink or blue mouthpiece
+  const HANG = MOUTH && e.role !== "ol" && e.role !== "dl";   // linemen keep theirs in; everyone else lets it hang out
   function helmet() {
     const c = P3(hu - .02, 0, hh + .02);
     const side = fx >= 0 ? 1 : -1;
@@ -5669,13 +5807,13 @@ function drawPlayer(e, col, ring, hasBall) {
         line([[.35, -.04], [.375, .1], [.32, .22], [.2, .26]], cl, .042);
         ctx.restore();
       }
-      if (MOUTH) {   // mouthpiece hanging out of his mouth, through the cage, dangling on its strap
-        const sw = Math.sin(performance.now() / 260 + (e.num || 0)) * .12;
-        ctx.save(); ctx.strokeStyle = "rgba(0,0,0,.45)"; ctx.lineWidth = Math.max(1, .012 * S);
-        ctx.fillStyle = MOUTH; ctx.beginPath(); ctx.ellipse(X(.27), X(.15), X(.045), X(.028), .2, 0, 7); ctx.fill(); ctx.stroke();
-        ctx.translate(X(.31), X(.17)); ctx.rotate(.55 + sw);
-        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(0, X(-.05), X(.3), X(.1), X(.05)) : ctx.rect(0, X(-.05), X(.3), X(.1)); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.fillRect(X(.05), X(-.03), X(.2), X(.02));
+      if (MOUTH) {   // mouthpiece hanging out of his mouth, out through the cage and down past the chin (big enough to see in a game)
+        const sw = Math.sin(performance.now() / 260 + (e.num || 0)) * .15;
+        const L = HANG ? Math.max(6, .72 * S) : Math.max(2.5, .2 * S), Wd = Math.max(2.5, .2 * S);
+        ctx.save(); ctx.fillStyle = MOUTH; ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = Math.max(1, .02 * S);
+        ctx.translate(X(.29), X(.13)); ctx.rotate(1.2 + sw);
+        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(0, -Wd / 2, L, Wd, Wd / 2) : ctx.rect(0, -Wd / 2, L, Wd); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "rgba(255,255,255,.45)"; ctx.fillRect(L * .15, -Wd * .3, L * .65, Math.max(1, Wd * .2));
         ctx.restore();
       }
       if (kit.decal && k > 10) {
@@ -5724,12 +5862,13 @@ function drawPlayer(e, col, ring, hasBall) {
         ctx.restore();
       }
       ctx.fillStyle = '#eeeeee'; ctx.beginPath(); ctx.ellipse(0, X(.265), X(.06), X(.025), 0, 0, 7); ctx.fill();   // chin cup
-      if (MOUTH) {   // mouthpiece hanging out of his mouth and down past the chin
-        const sw = Math.sin(performance.now() / 260 + (e.num || 0)) * .1;
-        ctx.save(); ctx.fillStyle = MOUTH; ctx.strokeStyle = "rgba(0,0,0,.45)"; ctx.lineWidth = Math.max(1, .012 * S);
-        ctx.translate(X(.04), X(.15)); ctx.rotate(sw);
-        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(X(-.05), 0, X(.1), X(.3), X(.05)) : ctx.rect(X(-.05), 0, X(.1), X(.3)); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = "rgba(255,255,255,.35)"; ctx.fillRect(X(-.03), X(.05), X(.02), X(.2));
+      if (MOUTH) {   // mouthpiece hanging out of his mouth and down past the chin (big enough to see in a game)
+        const sw = Math.sin(performance.now() / 260 + (e.num || 0)) * .12;
+        const L = HANG ? Math.max(6, .72 * S) : Math.max(2.5, .2 * S), Wd = Math.max(2.5, .2 * S);
+        ctx.save(); ctx.fillStyle = MOUTH; ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = Math.max(1, .02 * S);
+        ctx.translate(X(.04), X(.12)); ctx.rotate(sw);
+        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-Wd / 2, 0, Wd, L, Wd / 2) : ctx.rect(-Wd / 2, 0, Wd, L); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "rgba(255,255,255,.45)"; ctx.fillRect(-Wd * .3, L * .15, Math.max(1, Wd * .2), L * .65);
         ctx.restore();
       }
       ctx.strokeStyle = "rgba(255,255,255,.16)"; ctx.lineWidth = Math.max(1, .035 * S);
@@ -5836,11 +5975,11 @@ function shade(col, amt) {
 // a ball in the air flies nose first and spins on its long axis (a spiral): it points the way it moved since
 // the last frame, and the laces roll around it. Works for live play, replays and the online friend's screen.
 let BALL_PREV = null;
-function drawBall(x, y, h, shadow) {
+function drawBall(x, y, h, shadow, still) {   // still: "tee" (standing on the kicking tee) or "ground" (lying dead on the turf), no spin
   const p = proj(x, y, h), k = p.k, now = performance.now();
   if (shadow) { const g = proj(x, y); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(g.sx, g.sy, .4 * k, .14 * k, 0, 0, 7); ctx.fill(); }
-  let ang = BALL_PREV && now - BALL_PREV.t < 150 && BALL_PREV.ang != null ? BALL_PREV.ang : -.2;
-  if (BALL_PREV && now - BALL_PREV.t < 150) {
+  let ang = still === "tee" ? -1.3 : still ? .05 : BALL_PREV && now - BALL_PREV.t < 150 && BALL_PREV.ang != null ? BALL_PREV.ang : -.2;
+  if (!still && BALL_PREV && now - BALL_PREV.t < 150) {
     const q = proj(BALL_PREV.x, BALL_PREV.y, BALL_PREV.h), dx = p.sx - q.sx, dy = p.sy - q.sy;
     if (Math.hypot(dx, dy) > .4) ang = Math.atan2(dy, dx);
   }
@@ -5850,7 +5989,7 @@ function drawBall(x, y, h, shadow) {
   ctx.fillStyle = '#8a4b1c'; ctx.strokeStyle = '#3d1f0a'; ctx.lineWidth = Math.max(1, .03 * k);
   ctx.beginPath(); ctx.ellipse(0, 0, rx, ry, 0, 0, 7); ctx.fill(); ctx.stroke();
   // spin: the laces roll over the top and around the back about six times a second
-  const ph = now / 1000 * 38, side = Math.sin(ph), front = Math.cos(ph) > 0;
+  const ph = still ? 0 : now / 1000 * 38, side = Math.sin(ph), front = Math.cos(ph) > 0;
   ctx.strokeStyle = front ? '#f3e6d6' : 'rgba(40,18,5,.55)'; ctx.lineWidth = Math.max(1, .05 * k);
   const ly = side * ry * .62, lx = rx * .42 * Math.sqrt(1 - side * side * .5);
   ctx.beginPath(); ctx.moveTo(-lx, ly); ctx.lineTo(lx, ly);
@@ -5861,6 +6000,7 @@ function drawBall(x, y, h, shadow) {
 
 function draw() {
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (G && G.phase === "fgkick" && FGK) { drawFGKick(); return; }
   drawField();
   drawPosts();
   if (G && G.phase === 'halftime') { drawHalftime(); return; }
@@ -5896,10 +6036,10 @@ function draw() {
     const h = 1.8 - .6 * u + Math.sin(Math.PI * u) * (b.high != null ? b.high : Math.min(7, b.dur * 3));   // lobs float high, bullets stay flat
     drawBall(b.from.x + (b.to.x - b.from.x) * u, b.from.y + (b.to.y - b.from.y) * u, h, true);
   }
-  if (P.loose) drawBall(P.loose.x, P.loose.y, P.loose.h, true);   // incomplete: the ball on the turf
+  if (P.loose) drawBall(P.loose.x, P.loose.y, P.loose.h, true, P.loose.hit ? "ground" : null);   // incomplete: the ball on the turf
   if (P.kick) {                                // the kickoff / punt, high in the air
     const b = P.kick, u = clamp(b.t / b.dur, 0, 1);
-    drawBall(b.from.x + (b.to.x - b.from.x) * u, b.from.y + (b.to.y - b.from.y) * u, .5 + Math.sin(Math.PI * u) * b.high + 1.2 * u, true);
+    drawBall(b.from.x + (b.to.x - b.from.x) * u, b.from.y + (b.to.y - b.from.y) * u, .5 + Math.sin(Math.PI * u) * b.high + 1.2 * u, true, b.t <= 0 ? "tee" : null);
   }
   // player names float over their heads; labels that would overlap get stacked
   const wr = num => P.off.find(o => o.num === num);
