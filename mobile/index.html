@@ -1738,11 +1738,12 @@ function blocker(b, guard, dt) {
     let ok;
     if (b.retBlock) ok = bd < 16;                // return team: pick up any coverage man coming at you
     else if (open) ok = bd < (b.role === 'ol' ? 7 : 13) && dist(d, guard) < 20;
-    else if (b.block === 'line') ok = (d.role === 'dl' || d.role === 'lb') && bd < 5.5;
-    else if (b.block === 'pass') ok = dist(d, p.qb) < 6.5;
+    else if (b.block === 'line') ok = (d.role === 'dl' || d.role === 'lb') && bd < (aiOff() && d === p.p2 ? 7 : 5.5);
+    else if (b.block === 'pass') ok = dist(d, p.qb) < (aiOff() && d === p.p2 ? 9 : 6.5);
     else ok = (d.role === 'cb' || d.role === 's') && bd < 9 && d.x > b.x - 2;
     if (!ok) continue;
-    const score = dist(d, guard) + .7 * bd;      // biggest threat to the ball that this blocker can reach
+    let score = dist(d, guard) + .7 * bd;      // biggest threat to the ball that this blocker can reach
+    if (aiOff() && d === p.p2 && b.role === 'ol') score -= 6;   // the computer's line picks YOU up first when you rush
     if (score < bs) { bs = score; best = d; }
   }
 
@@ -1789,12 +1790,12 @@ function defender(d, c, dt, D) {
   };
   if (d.eng && you) {
     // your linebacker fights the block: push the stick to slide along the blocker, and keep pushing
-    // for about a third of a second to rip free (a lineman can only hold you about a second anyway)
+    // for about a second to rip free (a good block can hold you a couple of seconds)
     const b = d.eng, [ix, iy] = yourVec(), push = Math.hypot(ix, iy);
     d.fight = push > .3 ? (d.fight || 0) + dt : Math.max(0, (d.fight || 0) - dt * .5);
-    if (d.fight > .35 || p.t > Math.min(d.engEnd, (d.engStart || p.t) + 1.1) || b.eng !== d) {
+    if (d.fight > (aiOff() ? .95 : .35) || p.t > Math.min(d.engEnd, (d.engStart || p.t) + (aiOff() ? 2.2 : 1.1)) || b.eng !== d) {
       if (b.eng === d) b.eng = null;
-      d.eng = null; d.fight = 0; d.pancake = false; d.immune = 1.1;     // free: blockers can't grab you again for a moment
+      d.eng = null; d.fight = 0; d.pancake = false; d.immune = aiOff() ? .55 : 1.1;     // free: blockers can't grab you again for a moment
       d.vx = ix * d.spd * .8; d.vy = iy * d.spd * .8;                    // burst off him in the way you're pushing
     } else {
       d.blocking = true;
@@ -2326,7 +2327,7 @@ function juke(dirX) {
   let fooled = 0;
   for (const d of p.def) {
     if (d.eng || d.stun > 0) continue;
-    if (dist(d, c) < (cpu ? 3 : 4.5) && Math.random() < (cpu && d === p.p2 ? fool * .4 : fool)) { d.stun = cpu ? .2 : .4; d.vx *= .2; d.vy *= .2; fooled++; }
+    if (dist(d, c) < (cpu ? 3 : 4.5) && Math.random() < (cpu && d === p.p2 ? fool * .4 : fool)) { d.stun = cpu ? .1 : .15; d.vx *= .2; d.vy *= .2; fooled++; }
   }
   if (fooled && G) G.missed = (G.missed || 0) + fooled;
   if (fooled) say(fooled === 1 ? pick([`${callName(c)} jukes him out of his shoes!`, `${callName(c)} makes a man miss!`]) : `${callName(c)} makes ${fooled} guys miss!`, 2);
@@ -4223,6 +4224,10 @@ function aiCall() {
 // running: head upfield and slide away from tacklers in front of him; stay inbounds
 function aiRun(c) {
   const p = P;
+  if (canThrow() && p.aiRoll && !p.aiScramble) {          // rolling out: run toward the sideline away from the rush, staying behind the line
+    const edge = c.y < 5 || c.y > FW - 5;
+    return [c.x > p.L - 2 ? -.3 : edge ? .15 : 0, edge ? 0 : p.aiRoll];
+  }
   if (canThrow() && !p.aiScramble) return [c.x > p.L - 5 ? -.35 : 0, 0];   // in the pocket: a short drop, then wait for the read
   let ix = 1, iy = 0;
   for (const d of p.def) {
@@ -4263,6 +4268,10 @@ function aiThink() {
       if (s > bs) { bs = s; best = r; bsep = sep; }
     }
     const pressure = p.def.some(d => !d.eng && !(d.stun > 0) && Math.hypot(d.x - c.x, d.y - c.y) < 2.6);
+    // a rusher bearing down: roll out away from him (most of the time) and keep reading on the move
+    if (!p.aiRoll) { const r = p.def.filter(d => !d.eng && !(d.stun > 0) && Math.hypot(d.x - c.x, d.y - c.y) < 3.8).sort((a, b) => dist(a, c) - dist(b, c))[0];
+      if (r && !p.aiRollTried) { p.aiRollTried = true; if (Math.random() < .75) { p.aiRoll = r.y > c.y ? -1 : 1; p.aiRollT = p.t; } } }
+    if (p.aiRoll && p.t - p.aiRollT > 1.4 && bsep < 1.8 && Math.random() < .5) p.aiScramble = true;   // still covered: tuck it and run
     const ready = bsep > 2.4 - hard * .3 || (pressure && bsep > 1.3) || p.t > 3.6;
     if (best && ready && bsep > .8) {
       const miss = { easy: .15, normal: .08, hard: .03 }[G.diff] ?? .08;   // only now and then does he miss the open man
@@ -5818,7 +5827,7 @@ function drawPlayer(e, col, ring, hasBall) {
       }
       if (MOUTH) {   // mouthpiece hanging out of his mouth, out through the cage and down past the chin (big enough to see in a game)
         const sw = Math.sin(performance.now() / 260 + (e.num || 0)) * .15;
-        const L = HANG ? Math.max(4.5, .52 * S) : Math.max(2, .16 * S), Wd = Math.max(2, .15 * S);
+        const L = HANG ? Math.max(3.5, .38 * S) : Math.max(1.6, .13 * S), Wd = Math.max(1.6, .12 * S);
         ctx.save(); ctx.fillStyle = MOUTH; ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = Math.max(1, .02 * S);
         ctx.translate(X(.29), X(.13)); ctx.rotate(1.2 + sw);
         ctx.beginPath(); ctx.roundRect ? ctx.roundRect(0, -Wd / 2, L, Wd, Wd / 2) : ctx.rect(0, -Wd / 2, L, Wd); ctx.fill(); ctx.stroke();
@@ -5873,7 +5882,7 @@ function drawPlayer(e, col, ring, hasBall) {
       ctx.fillStyle = '#eeeeee'; ctx.beginPath(); ctx.ellipse(0, X(.265), X(.06), X(.025), 0, 0, 7); ctx.fill();   // chin cup
       if (MOUTH) {   // mouthpiece hanging out of his mouth and down past the chin (big enough to see in a game)
         const sw = Math.sin(performance.now() / 260 + (e.num || 0)) * .12;
-        const L = HANG ? Math.max(4.5, .52 * S) : Math.max(2, .16 * S), Wd = Math.max(2, .15 * S);
+        const L = HANG ? Math.max(3.5, .38 * S) : Math.max(1.6, .13 * S), Wd = Math.max(1.6, .12 * S);
         ctx.save(); ctx.fillStyle = MOUTH; ctx.strokeStyle = "rgba(0,0,0,.6)"; ctx.lineWidth = Math.max(1, .02 * S);
         ctx.translate(X(.04), X(.12)); ctx.rotate(sw);
         ctx.beginPath(); ctx.roundRect ? ctx.roundRect(-Wd / 2, 0, Wd, L, Wd / 2) : ctx.rect(-Wd / 2, 0, Wd, L); ctx.fill(); ctx.stroke();
