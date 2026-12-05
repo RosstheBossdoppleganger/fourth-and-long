@@ -252,9 +252,9 @@ body.mobile.online .netbar,body.mobile.menu .netbar{display:flex}
 (() => {
 const QLEN = 240, FW = 53.33, MID = FW / 2, BALL_SPEED = 38;   // a strong arm: the ball gets there fast
 const DIFF = {
-  easy:   { spd: .88, cpu: -.08, int: .16, shed: .8, label: 'Rookie' },
-  normal: { spd: 1,   cpu: 0,    int: .28, shed: 1,  label: 'Pro' },
-  hard:   { spd: 1.07,cpu: .08,  int: .4,  shed: 1.25, label: 'All-Pro' }
+  easy:   { spd: .93, cpu: -.04, int: .2,  shed: .9, label: 'Rookie' },
+  normal: { spd: 1.05, cpu: .04, int: .34, shed: 1.15, label: 'Pro' },
+  hard:   { spd: 1.12,cpu: .12,  int: .46, shed: 1.4, label: 'All-Pro' }
 };
 const COL = { you: '#ff8a1f', cpu: '#5aa8ff', first: '#ffd54a', los: '#7cc8ff' };
 const FONT = '"Big Shoulders Display", Impact, "Arial Narrow", sans-serif';
@@ -1301,7 +1301,7 @@ function throwTo(key, power) {
   let press = 1e9;                                                // a rusher in his face makes it wobble
   for (const d of P.def) if (!d.eng && d.stun <= 0) press = Math.min(press, dist(d, qb));
   if (press < 2.5) err += 1.1;
-  if (aiOff()) err += .5 + Math.hypot(to.x - qb.x, to.y - qb.y) * .012;   // the computer's quarterback is a little less accurate
+  if (aiOff()) err += .35 + Math.hypot(to.x - qb.x, to.y - qb.y) * .009;   // the computer's quarterback is a little less accurate
   to = { x: to.x + rnd(-err, err), y: clamp(to.y + rnd(-err, err), .5, FW - .5) };
   if (pw > 1) {                                                   // overthrown: sails past him
     const dx = to.x - qb.x, dy = to.y - qb.y, n = Math.hypot(dx, dy) || 1, over = (pw - 1) * 14;
@@ -1787,7 +1787,7 @@ function resolveCatch() {
     // bullets beat tight coverage; floaty lobs into a crowd get picked more
     if (ndd < 1.4) {
       const x = Math.random(), pw = b.pw ?? .7;
-      const ic = D.int * .4 * (pw < .4 ? 1.5 : pw > .85 ? .7 : 1) * (G.off === 'cpu' ? 1.3 : 1);   // your DBs jump more of the computer's throws
+      const ic = D.int * .4 * (pw < .4 ? 1.5 : pw > .85 ? .7 : 1) * (G.off === 'cpu' ? 1.1 : 1);   // your DBs jump more of the computer's throws
       const pb = (pw > .85 ? .28 : pw < .4 ? .42 : .38) - (r.tm ? (rt(r.tm, 'hands') - 5) * .025 : 0);   // good hands win more 50-50 balls
       res = x < ic ? 'int' : x < pb ? 'pbu' : 'catch';
       traffic = true;
@@ -2176,7 +2176,7 @@ function juke(dirX) {
   if (typeof dirX !== 'number') dirX = 0;
   const p = P, c = p && p.carrier;
   if (!c || !G || G.phase !== 'live' || p.over || p.tackle || (p.jukeCd || 0) > p.t) return;
-  p.jukeCd = p.t + 1.1;
+  p.jukeCd = p.t + 1.5;
   // on a slick field a hard cut can take his feet out from under him
   const jk = c.tm === 'rb' ? rt('rb', 'juke') - 5 : 0;            // a shifty back keeps his feet better too
   if (Math.random() < (WX.weather === 'snow' ? .22 : WX.weather === 'rain' ? .1 : 0) * clamp(1 - jk * .08, .5, 1.3)) {
@@ -2189,16 +2189,16 @@ function juke(dirX) {
   const dir = c.dir || 0, fx = Math.cos(dir), fy = Math.sin(dir);
   let side = 1;
   if (near) side = (-fy * (near.x - c.x) + fx * (near.y - c.y)) > 0 ? -1 : 1;
-  const cv = aiOff() ? 6 : 9;   // the computer cuts less sharply
+  const cv = aiOff() ? 6 : 8;   // the computer cuts less sharply
   c.cut = dirX ? { vx: dirX * cv, vy: 0, t: .22 } : { vx: -fy * side * cv, vy: fx * side * cv, t: .22 };
   // defenders close by bite on the fake and stumble
   // the computer's jukes are weaker: fewer bite, only up close, and they recover faster
   const cpu = aiOff();
-  const fool = cpu ? { easy: .1, normal: .15, hard: .22 }[G.diff] : clamp({ easy: .85, normal: .72, hard: .58 }[G.diff] + jk * .04, .3, .95);
+  const fool = cpu ? { easy: .1, normal: .15, hard: .22 }[G.diff] : clamp({ easy: .65, normal: .48, hard: .36 }[G.diff] + jk * .04, .2, .8);
   let fooled = 0;
   for (const d of p.def) {
     if (d.eng || d.stun > 0) continue;
-    if (dist(d, c) < (cpu ? 3 : 6) && Math.random() < (cpu && d === p.p2 ? fool * .4 : fool)) { d.stun = cpu ? .2 : .55; d.vx *= .2; d.vy *= .2; fooled++; }
+    if (dist(d, c) < (cpu ? 3 : 4.5) && Math.random() < (cpu && d === p.p2 ? fool * .4 : fool)) { d.stun = cpu ? .2 : .4; d.vx *= .2; d.vy *= .2; fooled++; }
   }
   if (fooled && G) G.missed = (G.missed || 0) + fooled;
   if (fooled) say(fooled === 1 ? pick([`${callName(c)} jukes him out of his shoes!`, `${callName(c)} makes a man miss!`]) : `${callName(c)} makes ${fooled} guys miss!`, 2);
