@@ -1341,18 +1341,70 @@ function drawFGKick() {
   ctx.lineWidth = Math.max(2, base.s * .22); ctx.beginPath(); ctx.moveTo(L0.x, L0.y); ctx.lineTo(R0.x, R0.y); ctx.moveTo(L0.x, L0.y); ctx.lineTo(L1.x, L1.y); ctx.moveTo(R0.x, R0.y); ctx.lineTo(R1.x, R1.y); ctx.stroke();
   ctx.lineCap = 'butt';
   // the line: their rush (arms up) and your blockers, then the holder and the kicker right in front of you
-  const guy = (x, z, jersey, pants, armsUp, kneel) => {
-    const g = S(x, z), s = g.s, hip = kneel ? .55 : 1.0, sh = hip + .7;
-    ctx.fillStyle = pants; ctx.fillRect(g.x - .22 * s, g.y - hip * s, .18 * s, hip * s); ctx.fillRect(g.x + .04 * s, g.y - hip * s, .18 * s, hip * s);
-    ctx.fillStyle = jersey; ctx.beginPath(); ctx.moveTo(g.x - .38 * s, g.y - sh * s); ctx.lineTo(g.x + .38 * s, g.y - sh * s); ctx.lineTo(g.x + .26 * s, g.y - hip * s); ctx.lineTo(g.x - .26 * s, g.y - hip * s); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = jersey; ctx.lineWidth = .16 * s; ctx.lineCap = 'round';
-    for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(g.x + sd * .34 * s, g.y - (sh - .05) * s); ctx.lineTo(g.x + sd * (armsUp ? .45 : .4) * s, g.y - (armsUp ? sh + .75 : sh - .55) * s); ctx.stroke(); }
+  // Bullard players seen from behind: white jersey with the blue yoke and red trim, number on the back,
+  // blue pants with the red stripe, black helmet. Linemen sit low in a blocking stance with their hands on the rush.
+  const me = KIT.off, rush = KIT.def || { jersey: '#6b1a25', pants: '#ececec', helmet: '#5a1520', mask: '#d8d8d8' };
+  const bull = (x, z, o) => {
+    const g = S(x + (o.sway || 0), z), s = g.s, X = g.x, Y = g.y;
+    const kneel = o.kneel, block = o.block;
+    const hip = kneel ? .5 : block ? .78 : 1.0, sh = hip + (block ? .56 : .72), wide = block ? .3 : .17;
+    const leg = (sd, lift) => {            // pants down to the knee, sock, white cleat
+      const lx = X + sd * wide * s, top = Y - hip * s, knee = Y - (kneel ? .05 : .45 + lift * .5) * s, foot = Y - lift * s;
+      ctx.fillStyle = me.pants; ctx.fillRect(lx - .1 * s, top, .2 * s, knee - top);
+      ctx.fillStyle = me.stripe || '#d0232f'; ctx.fillRect(lx + sd * .07 * s - .015 * s, top, .03 * s, knee - top);
+      ctx.fillStyle = me.sock || me.yoke; ctx.fillRect(lx - .08 * s, knee, .16 * s, Math.max(1, foot - knee - .08 * s));
+      ctx.fillStyle = me.cleat || '#f2f2f2'; ctx.beginPath(); ctx.ellipse(lx, foot - .04 * s, .11 * s, .06 * s, 0, 0, 7); ctx.fill();
+    };
+    leg(-1, 0); leg(1, o.kickLift || 0);
+    // jersey: white, blue across the shoulders, red trim where they meet
+    const tw = .36 * (block ? 1.12 : 1), bw = .26;
+    ctx.save(); ctx.beginPath();
+    ctx.moveTo(X - tw * s, Y - sh * s); ctx.lineTo(X + tw * s, Y - sh * s); ctx.lineTo(X + bw * s, Y - hip * s); ctx.lineTo(X - bw * s, Y - hip * s); ctx.closePath();
+    ctx.fillStyle = me.jersey; ctx.fill(); ctx.clip();
+    const yk = Y - (sh - (sh - hip) * .36) * s;
+    ctx.fillStyle = me.yoke || me.jersey; ctx.fillRect(X - s, Y - (sh + .1) * s, 2 * s, yk - (Y - (sh + .1) * s));
+    ctx.fillStyle = me.yokeTrim || '#d0232f'; ctx.fillRect(X - s, yk, 2 * s, Math.max(1, .04 * s));
+    ctx.restore();
+    if (s > 9 && o.num != null) {           // number on the back
+      ctx.font = `800 ${.36 * s}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.lineWidth = Math.max(1, .05 * s); ctx.strokeStyle = me.numEdge || '#d0232f'; ctx.fillStyle = me.num || '#2141a0';
+      const ny = Y - (hip + (sh - hip) * .4) * s; ctx.strokeText(o.num, X, ny); ctx.fillText(o.num, X, ny);
+      ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+    }
+    // arms: blockers reach out and up into the rush; everyone else hangs them at the sides
+    ctx.lineCap = 'round';
+    for (const sd of [-1, 1]) {
+      const sx0 = X + sd * (tw - .04) * s, sy0 = Y - (sh - .06) * s;
+      const ex = block ? X + sd * (tw + .16) * s : X + sd * (tw + .04) * s, ey = block ? Y - (sh + .28) * s : Y - (sh - .55) * s;
+      ctx.strokeStyle = me.yoke || me.jersey; ctx.lineWidth = .17 * s; ctx.beginPath(); ctx.moveTo(sx0, sy0); ctx.lineTo((sx0 + ex) / 2, (sy0 + ey) / 2); ctx.stroke();
+      ctx.strokeStyle = SKIN[(o.num || 0) % SKIN.length]; ctx.lineWidth = .13 * s; ctx.beginPath(); ctx.moveTo((sx0 + ex) / 2, (sy0 + ey) / 2); ctx.lineTo(ex, ey); ctx.stroke();
+      ctx.fillStyle = me.glove || me.yoke; ctx.beginPath(); ctx.arc(ex, ey, .08 * s, 0, 7); ctx.fill();
+    }
     ctx.lineCap = 'butt';
-    ctx.fillStyle = '#16181c'; ctx.beginPath(); ctx.arc(g.x, g.y - (sh + .2) * s, .2 * s, 0, 7); ctx.fill();
+    // matte black helmet from behind
+    const hy = Y - (sh + .22) * s;
+    ctx.fillStyle = me.helmet || '#16181c'; ctx.beginPath(); ctx.arc(X, hy, .21 * s, 0, 7); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.16)'; ctx.lineWidth = Math.max(1, .03 * s); ctx.beginPath(); ctx.arc(X, hy, .15 * s, 3.6, 4.6); ctx.stroke();
   };
-  const rush = KIT.def || { jersey: '#7a1f2b', pants: '#ddd' }, me = KIT.off;
-  for (let i = -5; i <= 5; i++) guy(i * 1.05 + .3, 12.2, rush.jersey, rush.pants, Math.sin(now / 200 + i) > -.3, false);
-  for (let i = -5; i <= 5; i++) guy(i * 1.0, 11.2, me.jersey, me.pants, false, false);
+  // their rush, facing you: pushing into your line with arms out, helmets and face masks toward the kick
+  const rusher = (x, z, armsUp, push) => {
+    const g = S(x, z + push), s = g.s, X = g.x, Y = g.y, hip = .82, sh = hip + .6;
+    ctx.fillStyle = rush.pants; ctx.fillRect(X - .3 * s, Y - hip * s, .2 * s, hip * s); ctx.fillRect(X + .1 * s, Y - hip * s, .2 * s, hip * s);
+    ctx.fillStyle = rush.jersey; ctx.beginPath(); ctx.moveTo(X - .4 * s, Y - sh * s); ctx.lineTo(X + .4 * s, Y - sh * s); ctx.lineTo(X + .27 * s, Y - hip * s); ctx.lineTo(X - .27 * s, Y - hip * s); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = rush.jersey; ctx.lineWidth = .16 * s; ctx.lineCap = 'round';
+    for (const sd of [-1, 1]) { ctx.beginPath(); ctx.moveTo(X + sd * .36 * s, Y - (sh - .05) * s); ctx.lineTo(X + sd * (armsUp ? .5 : .3) * s, Y - (armsUp ? sh + .8 : sh - .2) * s); ctx.stroke(); }
+    ctx.lineCap = 'butt';
+    const hy = Y - (sh + .22) * s;
+    ctx.fillStyle = rush.helmet || rush.jersey; ctx.beginPath(); ctx.arc(X, hy, .21 * s, 0, 7); ctx.fill();
+    ctx.strokeStyle = rush.mask || '#d8d8d8'; ctx.lineWidth = Math.max(1, .035 * s);
+    ctx.beginPath(); ctx.moveTo(X - .13 * s, hy + .03 * s); ctx.lineTo(X + .13 * s, hy + .03 * s); ctx.moveTo(X - .11 * s, hy + .1 * s); ctx.lineTo(X + .11 * s, hy + .1 * s); ctx.moveTo(X, hy - .02 * s); ctx.lineTo(X, hy + .16 * s); ctx.stroke();
+  };
+  const fly = f.stage === 'fly' ? t : 0;
+  for (let i = -5; i <= 5; i++) {               // they surge at the snap, but your line holds them up
+    const surge = -Math.min(.6, fly * 1.2) + Math.sin(now / 140 + i * 1.7) * .06;
+    rusher(i * 1.05 + .3, 12.3, fly > .1 || Math.sin(now / 200 + i) > -.3, surge);
+  }
+  for (let i = -5; i <= 5; i++) bull(i * 1.0, 11.3 - Math.min(.5, fly * 1.0), { block: true, num: [79, 75, 72, 66, 64, 55, 62, 68, 73, 77, 88][i + 5], sway: Math.sin(now / 120 + i * 2.1) * .05 });
   // the ball
   let bx = .15, bz = 4.2, bh = .25, spin = 0;
   if (f.stage === 'fly') {
@@ -1362,9 +1414,9 @@ function drawFGKick() {
     spin = t * 14;
     if (t > dur + .9) { fgFinish(); return; }
   }
-  if (f.stage !== 'fly' || t < .25) guy(.55, 4.3, me.jersey, me.pants, false, true);   // holder
+  if (f.stage !== 'fly' || t < .25) bull(.55, 4.3, { kneel: true, num: 12 });   // holder
   const kickT = f.stage === 'fly' ? Math.min(1, t / .2) : 0;
-  guy(-.9 + kickT * .9, 2.6 + kickT * 1.2, me.jersey, me.pants, false, false);         // the kicker steps into it
+  bull(-.9 + kickT * .9, 2.6 + kickT * 1.2, { num: 39, kickLift: f.stage === 'fly' ? Math.sin(Math.min(1, t / .35) * Math.PI) * .9 : 0 });   // the kicker steps into it and swings through
   const B = S(bx, bz, bh), r = Math.max(2.5, B.s * .17);
   ctx.save(); ctx.translate(B.x, B.y); ctx.rotate(f.stage === 'fly' ? spin : -.15);
   ctx.fillStyle = '#8a4b1c'; ctx.strokeStyle = '#3d1f0a'; ctx.lineWidth = 1;
