@@ -311,7 +311,8 @@ function newGame(diff, opts = {}) {
   G = { diff, you: 0, cpu: 0, q: 1, clock: QLEN, los: 35, first: 45, down: 1, phase: 'call', pendingCpu: null,
         opp, oppRank, myRank, title, season, rival, stats: { passYds: 0, passTD: 0, rushYds: 0, rushTD: 0 }, stickers: 0 };
   if (opts.online) { G.off = 'host'; G.opp = NET.them; G.oppRank = G.myRank = null; G.title = ''; G.ptsSeen = 0; SWAPKIT = false; NET.gLast = null; NET.over = false; }
-  if (DEF_LIVE && !opts.online) { G.vsLive = true; G.off = 'host'; G.them = G.opp; G.ptsSeen = 0; SWAPKIT = false; }   // you'll play defense live
+  if (opts.rtg) { G.rtg = RTG.pos; G.rtgStats = { yds: 0, td: 0, rec: 0, att: 0, comp: 0 }; }
+  if (DEF_LIVE && !opts.online && !opts.rtg) { G.vsLive = true; G.off = 'host'; G.them = G.opp; G.ptsSeen = 0; SWAPKIT = false; }   // you'll play defense live
   hideOverlay();
   LAST_HL = null; TAPE = null; if (REPLAY) endReplay();
   startReturn('kickoff');                      // the game opens with the other team kicking off to you
@@ -336,7 +337,7 @@ function newGame(diff, opts = {}) {
 let WX = { time: 'day', weather: 'clear' };              // day by default (brighter); night is still on the start screen
 let STYLE = 'real';                                        // player look: 'real' or 'chunky' (remembered on this device)
 let CAM = 'side';                                         // camera: 'side' (sideline) or 'bird' (bird's-eye, from high above); remembered on this device
-try { CAM = localStorage.getItem('fourth-and-long-cam') || 'side'; } catch (_) {}
+CAM = 'bird';                                             // his call: bird's-eye only (the sideline camera code stays in case he wants it back)
 try { STYLE = localStorage.getItem('fourth-and-long-style') || 'real'; } catch (_) {}
 let PRECIP = [];
 const TRAC = () => WX.weather === 'snow' ? .55 : WX.weather === 'rain' ? .75 : 1;   // how well cleats grip
@@ -484,7 +485,7 @@ const slotLabel = k => TEAM.p[k].name || '#' + TEAM.p[k].num;          // his na
 let ANN = null;
 const pick = a => a[Math.floor(Math.random() * a.length)];
 function say(text, hold = 2.6) { ANN = { text, t: hold, age: ANN ? 1 : 0 }; }   // a new line replacing an old one shows at once
-const callName = e => tmName(e) || (e && e.num != null ? '#' + e.num : 'He');
+const callName = e => (e && e.rtgMe && RTG && RTG.name ? RTG.name : null) || tmName(e) || (e && e.num != null ? '#' + e.num : 'He');
 const ydLab = x => { const y = Math.round(x - 10); return y === 50 ? 'midfield' : 'the ' + (y < 50 ? y : 100 - y); };
 // a long run: "He's at the 40... the 30... the 20..."
 function annRun(c) {
@@ -1098,6 +1099,7 @@ function buildPlay(id) {
   const r3 = rate(mk('off', 'wr', L + p3[0], c + p3[1], 8.3, { num: 88 }), 'r3');
   const r4 = rate(mk('off', 'wr', L - 1.6, c - 8.5, 8.5, { num: 11 }), 'r4');          // second slot: the spread
   off.push(qb, rb, r1, r2, r3, r4);
+  if (G.rtg && G.off !== 'cpu' && RTG) { const me = G.rtg === 'qb' ? qb : G.rtg === 'rb' ? rb : r1; me.rtgMe = true; me.num = RTG.num; }
   if (G.off === "cpu") for (const o of off) o.spd *= 1.05;   // the computer's players are a step quicker
   if (pd.vel) for (const [n, v] of Object.entries(pd.vel)) { const o = { qb, rb, r3, r4 }[n]; o.vx = v[0]; o.vy = v[1]; }
   const who = { r1, r2, r3, r4, rb }, recs = [];
@@ -1143,9 +1145,22 @@ function buildPlay(id) {
     // one or two linebackers creep up and rush the passer at the snap
     const blitzers = Math.random() < .5 ? [lbs[1]] : [lbs[0], lbs[2]];
     for (const d of blitzers) { d.job = 'blitz'; d.x = L + 3.2; d.react = 0; }
+  } else if (defCall === 'base') {
+    // Base 4 Down: four rush, linebackers press the line and shock blockers, free safety deep middle
+    lbs.forEach(d => { d.x = L + 4; d.react = Math.min(d.react, .15); });
+    for (const d of ss) if (d.deep) { d.y = c; d.x = L + 16; }
+  } else if (defCall === 'blitz0') {
+    // Blitz: all three linebackers come with the line; the safeties lock up the slots, no one deep
+    for (const d of lbs) { d.job = 'blitz'; d.x = L + 3.2; d.react = 0; }
+    for (const d of ss) if (d.deep) { d.deep = false; d.man = r4; d.x = L + 7; d.y = r4.y; }
+  } else if (defCall === 'cover1') {
+    // Cover 1: man on everybody, Mike rushes, a linebacker takes the back, free safety deep middle
+    lbs[1].job = 'blitz'; lbs[1].x = L + 3.6; lbs[1].react = 0;
+    if (rb.route) lbs[2].man = rb;
+    for (const d of ss) if (d.deep) { d.y = c; d.x = L + 17; }
   }
   // the second slot receiver gets a linebacker in man coverage when he runs a route
-  if (r4.route && defCall !== 'zone') { const lb = lbs.find(l => l.job !== 'blitz'); if (lb) lb.man = r4; }
+  if (r4.route && defCall !== 'zone' && defCall !== 'blitz0') { const lb = lbs.find(l => l.job !== 'blitz'); if (lb) lb.man = r4; }
   // blocking assignments: each defensive lineman gets the nearest offensive lineman;
   // the lineman left over climbs to the middle linebacker
   const ols = off.filter(o => o.role === 'ol');
@@ -1269,7 +1284,7 @@ stage.addEventListener("pointerdown", e => { if (G && G.phase === "fgkick" && FG
 addEventListener("keydown", e => { if (G && G.phase === "fgkick" && FGK && (e.key === " " || e.key === "Enter") && !e.repeat) { e.preventDefault(); e.stopImmediatePropagation(); fgPress(); } }, true);
 function kickFG(xpDist) {
   const xp = xpDist != null, d = xp ? xpDist : fgDist();         // xpDist: an extra point after a touchdown
-  if (!xp && (aiOff() || NET.on || TWO)) return kickFGInstant(d);       // the computer's kicks (and online games) stay quick
+  if (!xp && (aiOff() || NET.on || TWO || G.rtg)) return kickFGInstant(d);       // the computer's kicks (and online games) stay quick
   const leg = rt('k', 'leg') - 5, wx = WX.weather === 'snow' ? .9 : WX.weather === 'rain' ? .5 : 0;
   FGK = {
     d, xp, stage: 'aim', t0: performance.now(), aim: 0, pow: 0,
@@ -1460,6 +1475,7 @@ function punt() {
 }
 // power: .12 = soft lob, 1 = bullet, above 1 = overcharged (sails past him). Default is a normal throw.
 function throwTo(key, power) {
+  if (G && G.rtg && G.rtg !== 'qb' && !NET.remote) return;   // Road to Glory: the quarterback throws it, not you
   if (!P || G.phase !== 'live' || !canThrow() || P.t < 0) return;
   const rec = P.recs.find(r => r.key === key && r.route); if (!rec) return;
   const qb = P.passer || P.qb;
@@ -1559,6 +1575,18 @@ function update(dt) {
   const p = P; p.t += dt; p.frame = (p.frame || 0) + 1;
   if (p.ret === 'kickoff' && aiOff() && !p.kickGo && p.t > -.35) p.t = -.35;   // your kickoff: it waits for you to kick it
   if (p.toast) { p.toast.t -= dt; if (p.toast.t <= 0) p.toast = null; }
+  if (p.ret === 'kickoff' && p.kick) {
+    const k = p.def.find(d => d.kicker);
+    if (k && p.t < .35) {
+      const kx = p.kick.from.x;
+      if (p.t < -1) { k.x = kx + 4.5; k.vx = 0; k.vy = 0; k.ph = 0; }
+      else if (p.t < -.05) { k.vx = -5; k.vy = 0; move(k, dt); k.x = Math.max(kx + .6, k.x); }   // the run-up
+      else { k.vx = -1.5; move(k, dt); }
+      k.dir = Math.PI;
+      k.kickLeg = p.t > -.14 ? Math.sin(clamp((p.t + .14) / .45, 0, 1) * Math.PI) * 1.7 : 0;   // the leg swings through the ball and up
+      k.lockDir = p.t < .35;
+    } else if (k) { k.kickLeg = 0; k.lockDir = false; }
+  }
   if (p.t < 0) return;
   if (p.tackle) return tackleStep(dt);
   // kick in the air: when it comes down, the returner has it and you take over
@@ -1610,6 +1638,7 @@ function update(dt) {
     if (!notMine && JOY.active && (JOY.dx || JOY.dy)) { ix = JOY.dx; iy = JOY.dy; }    // phone joystick: right = downfield, down = toward the camera
     if (NET.on && G.off !== NET.role) { ix = NET.rx; iy = NET.ry; }     // online: your friend is running it
     if (aiOff()) [ix, iy] = aiRun(c);                                    // the computer is running it
+    if (G.rtg && myOff() && !P.ret && !c.rtgMe) [ix, iy] = aiRun(c);   // Road to Glory: a teammate has it
     const m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; }
     const a = Math.min(1, dt * 10 * TRAC());
     let cs = c.spd * CARRIER_SPEED * (aiOff() ? CPU_CARRIER : .97);   // yours runs 3% slower; theirs is quicker than your defenders (his requests)
@@ -1624,7 +1653,7 @@ function update(dt) {
     }
   }
 
-  if (aiOff()) aiThink();                             // the computer's quarterback reads, and its runner makes moves
+  if (aiOff() || (G.rtg && myOff() && !p.ret && G.rtg !== 'qb')) aiThink();                             // the computer's quarterback reads, and its runner makes moves
   // offense non-carriers
   for (const o of p.off) {
     if (o === c || o === p.diveMiss) continue;
@@ -1638,6 +1667,10 @@ function update(dt) {
       const dx = bl.to.x - o.x, dy = bl.to.y - o.y, d = Math.hypot(dx, dy), s = o.spd * (bl.lead ? .95 : .8);
       if (d > .15) { o.vx = dx / d * s; o.vy = dy / d * s; move(o, dt); if (d < .5) { o.x = bl.to.x; o.y = bl.to.y; } }
       continue;
+    }
+    if (o.rtgMe && G.rtg !== 'qb' && p.type === 'pass' && !p.caught && !bl && p.t > 0) {   // Road to Glory: your route, your way
+      const [sx, sy] = myStick();
+      if (sx || sy) { const s = o.rspd || o.spd, a = Math.min(1, dt * 10 * TRAC()); o.vx += (sx * s - o.vx) * a; o.vy += (sy * s - o.vy) * a; move(o, dt); continue; }
     }
     if (o.route && (!p.caught || o === p.pitchTo)) {   // the pitch man keeps running his path after a catch
       if (o.wp < o.route.length) {
@@ -2024,6 +2057,7 @@ function stepLoose(dt) {
 }
 function endPlay(kind, x, note) {
   if (P.over) return;
+  if (G && G.rtg && myOff() && !P.ret) try { rtgTrack(kind, x); } catch (_) {}
   P.over = true; G.phase = 'dead'; ptr.active = false;
   if (kind === "inc" && P.ball && !P.ball.pitch) dropBall(P.ball);
   tagHighlight(kind, x);
@@ -2283,6 +2317,7 @@ function buildReturn(kind, land, from) {
     const y = 4 + i * 5.1;
     def.push(mk('def', r, kickX + 1 + rnd(-.5, .5), y, (r === 'lb' ? 7.8 : 8.4) * ds, { num: 40 + i * 3, lane: y, react: 0, dir: Math.PI }));
   });
+  if (kind === 'kickoff') def.push(mk('def', 'lb', kickX + 4.5, MID, 7.2 * ds, { num: 39, kicker: true, lane: MID, react: 0, dir: Math.PI }));   // the kicker
   return { type: 'run', ret: kind, id: kind, L: -99, off, def, qb: ret, rb: ret, retr: ret, recs: [], carrier: null,
            kick: { from: { x: kickX, y: MID }, to: { x: land, y: rY }, t: 0, dur: kind === 'kickoff' ? 3.6 : 3.5, high: kind === 'kickoff' ? 19 : 20 },
            // kickoffs build up for about 5 seconds first (the crowd and the chant), Space kicks it right away
@@ -2339,7 +2374,20 @@ function startIntReturn(to) {
 }
 
 /* ---------- CPU defensive play calls ---------- */
+// your coverage calls when the computer has the ball (from Ross's diagrams)
+const MY_DEFS = [
+  ['base', 'Base 4 Down', 'Four rush, linebackers press the line, man under, free safety deep'],
+  ['blitz0', 'Blitz', 'Everybody up front comes, man across the board, no deep help'],
+  ['cover1', 'Cover 1', 'Man on every receiver, Mike rushes, free safety in the deep middle'],
+];
+let MY_DEF = null;
+function setMyDef(id) {
+  if (!G || G.phase !== 'call' || !aiOff()) return;
+  MY_DEF = id; G.aiWait = 1.2;            // the offense snaps it right after you call it
+  renderRail(true);
+}
 function pickDefense() {
+  if (G.off === 'cpu' && !G.rtg && MY_DEF) { const d = MY_DEF; MY_DEF = null; return d; }
   const toGo = G.first - G.los;
   let pBlitz = .22, pZone = .38;
   if (G.down >= 3 && toGo >= 7) { pBlitz = .34; pZone = .42; }     // 3rd and long: pressure or sit back in zone
@@ -2354,6 +2402,7 @@ function pickDefense() {
 // dirX: +1 = juke right, -1 = juke left (arrow keys); nothing = cut away from the nearest defender (Space)
 function juke(dirX) {
   if (G && G.phase === "fgkick") return fgPress();
+  if (G && G.rtg && P && P.carrier && !P.carrier.rtgMe && !NET.remote) return;
   if (NET.guest) return netAct("juke", dirX);
   if ((NET.host || aiOff()) && !NET.remote && G && G.off !== "host") return;
   if (typeof dirX !== 'number') dirX = 0;
@@ -2387,6 +2436,7 @@ function juke(dirX) {
   if (fooled) say(fooled === 1 ? pick([`${callName(c)} jukes him out of his shoes!`, `${callName(c)} makes a man miss!`]) : `${callName(c)} makes ${fooled} guys miss!`, 2);
 }
 function spin() {
+  if (G && G.rtg && P && P.carrier && !P.carrier.rtgMe && !NET.remote) return;
   if (NET.guest) return netAct("spin");
   if ((NET.host || aiOff()) && !NET.remote && G && G.off !== "host") return;
   const p = P, c = p && p.carrier;
@@ -2462,6 +2512,7 @@ function conversionChoice() {
   if ((NET.on || G.vsLive) && G.sd) return gameOver();   // overtime: the touchdown wins it
   if (NET.on && G.off === 'guest') return netConvChoice();
   if (aiOff()) return cpuConv();
+  if (G.rtg) return extraPoint();                    // Road to Glory: the coach kicks it
   G.phase = 'cpu'; renderRail(true);
   const forced = G.ot >= 2;
   showOverlay(`
@@ -2476,7 +2527,7 @@ function conversionChoice() {
   ($('xp') || $('two')).focus();
 }
 function extraPoint() {
-  if (!NET.on && !TWO) return kickFG(20);           // you kick it yourself with the meter, from behind the kicker
+  if (!NET.on && !TWO && !G.rtg) return kickFG(20);           // you kick it yourself with the meter, from behind the kicker
   const good = Math.random() < .95;
   if (good) { G.you += 1; hypeUp(.4); }
   updateHUD(); showBanner(good ? 'Extra point is good. +1' : 'The extra point is no good!');
@@ -3720,6 +3771,7 @@ function gameOver() {
   SWAPKIT = false;
   G.phase = 'over'; updateHUD(); renderRail(true);
   const won = G.you > G.cpu;
+  if (G.rtg) rtgFinish(won);
   let delay = 0;
   if (won) startFlag();                              // plant the flag in the B
   if (won) { hypeUp(1); startFireworks(true); startStorm(); delay = 3800; if (!G.rival) ringBell(6); }
@@ -3737,6 +3789,7 @@ function gameOver() {
     const st = G.stats;
     showOverlay(`
       <div class="card" role="dialog" aria-labelledby="cardH">
+      ${G.rtg ? rtgLine() : ''}
         <p class="eyebrow">Final${G.ot ? ' · ' + G.ot + 'OT' : ''}${G.title ? ' · ' + G.title : ''} · ${DIFF[G.diff].label}</p>
         <h2 id="cardH">${won ? 'Bullard wins!' : `${oppName()} wins`}</h2>
         <div class="final"><span class="y">Bullard ${G.you}</span><span class="c">${oppName()} ${G.cpu}</span></div>
@@ -3783,9 +3836,6 @@ function startScreen() {
       <div class="seg" role="group" aria-label="Player style">
         ${[['real', 'Realistic players'], ['chunky', 'Chunky players']].map(([k, l]) => `<button class="btn" data-style="${k}" aria-pressed="${k === STYLE}">${l}</button>`).join('')}
       </div>
-      <div class="seg" role="group" aria-label="Camera">
-        ${[['side', 'Sideline camera'], ['bird', "Bird's-eye camera"]].map(([k, l]) => `<button class="btn" data-cam="${k}" aria-pressed="${k === CAM}">${l}</button>`).join('')}
-      </div>
       <div class="seg" role="group" aria-label="Time of day">
         ${[['night', 'Night game'], ['day', 'Day game']].map(([k, l]) => `<button class="btn" data-time="${k}" aria-pressed="${k === WX.time}">${l}</button>`).join('')}
       </div>
@@ -3805,6 +3855,8 @@ function startScreen() {
       <button class="btn" id="sound" aria-pressed="${SOUND}">Sound (bell and band): ${SOUND ? 'On' : 'Off'}</button>
       <div class="seg"><button class="btn" id="howto">How to play</button>${TOUCH ? '' : '<button class="btn" id="keysBtn">Controls</button>'}${TOUCH && navigator.vibrate ? `<button class="btn" id="buzzBtn" aria-pressed="${BUZZ}">Buzz: ${BUZZ ? 'On' : 'Off'}</button>` : ''}</div>
       ${installHtml()}
+      <button class="primary" id="rtgBtn">Road to Glory</button>
+      <p class="muted">Play as one player, a running back, quarterback or wide receiver, and build a career.</p>
       <div class="ideas"><label class="lkh" for="ideaTx">What should I add to the game?</label><textarea id="ideaTx" rows="3" maxlength="600" placeholder="Type your idea here..." style="display:block;width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid #9aa3ad;margin:4px 0 6px;resize:vertical"></textarea><button class="btn" id="ideaGo">Send idea</button><p class="muted" id="ideaMsg" aria-live="polite"></p></div>
     </div>`);
   let pick = cur;
@@ -3838,6 +3890,7 @@ function startScreen() {
     ov.querySelectorAll('[data-pl]').forEach(x => x.setAttribute('aria-pressed', x === b)); renderHelp();
   });
   $('go').onclick = () => firstTime(() => newGame(pick));
+  $('rtgBtn').onclick = () => rtgScreen(pick);
   $('season').onclick = () => firstTime(() => { newSeason(pick); showSeasonHub(); });
   $('howto').onclick = () => howToPlay(startScreen);
   if ($('keysBtn')) $('keysBtn').onclick = () => controlsScreen(startScreen);
@@ -3881,6 +3934,12 @@ function renderRail(force) {
     if (aiOff() && G.phase === 'live' && P && P.ret === 'kickoff' && !P.kickGo) {   // your kickoff: it waits for you
       rail.innerHTML = `<button class="call" id="kickBtn"><span class="k">${kl('juke')}</span><b>Kick it</b><small>Kick off when you're ready</small></button>`;
       $('kickBtn').onclick = () => kickNow();
+      return;
+    }
+    if (aiOff() && G.phase === 'call' && !G.rtg && !G.conv) {      // vs the computer: you call the coverage
+      rail.innerHTML = `<p class="status">${MY_DEF ? 'Coverage called. Get set!' : 'Call your coverage:'}</p>` +
+        MY_DEFS.map(([id, n, s], i) => `<button class="call" data-dc="${id}" aria-pressed="${MY_DEF === id}"${MY_DEF === id ? ' style="outline:3px solid #f5c400"' : ''}><span class="k">${i + 1}</span><b>${n}</b><small>${s}</small></button>`).join('');
+      rail.querySelectorAll('[data-dc]').forEach(b => b.onclick = () => setMyDef(b.dataset.dc));
       return;
     }
     rail.innerHTML = G.phase === 'call' ? `<p class="status">${themName()} is calling a play… You start each play as the middle linebacker.</p>`
@@ -3952,6 +4011,7 @@ addEventListener('keydown', e => {
     if (G && G.phase === 'call' && ov.hidden && LAST_HL) return startReplay(LAST_HL);
   }
   if (REPLAY) return;
+  if (G && G.phase === 'call' && ov.hidden && aiOff() && !G.rtg && !G.conv && /^[1-3]$/.test(k) && !e.repeat) { e.preventDefault(); return setMyDef(MY_DEFS[+k - 1][0]); }
   if (G && G.phase === 'live' && (a || k.startsWith('arrow') || k === ' ')) e.preventDefault();
   if (G && G.phase === 'live' && ov.hidden && !e.repeat) {
     if (a === 'juke' && P && P.ret === 'kickoff' && P.t < -.3) return kickNow();   // kick it now
@@ -4259,6 +4319,83 @@ function pollPads() {
   });
 }
 /* ---------- the computer's offense: when it has the ball, you play defense as the middle linebacker ---------- */
+/* ---------- Road to Glory: be one player (RB, QB or WR); the coach calls the plays, the camera rides with you ---------- */
+let RTG = null;
+try { RTG = JSON.parse(localStorage.getItem('fourth-and-long-rtg') || 'null'); } catch (_) {}
+const saveRTG = () => { try { localStorage.setItem('fourth-and-long-rtg', JSON.stringify(RTG)); } catch (_) {} };
+const RTG_POS = [['rb', 'Running back'], ['qb', 'Quarterback'], ['wr', 'Wide receiver']];
+const rtgOvr = r => Math.min(99, 62 + Math.floor((r.yds || 0) / 120) + (r.td || 0) + (r.w || 0));
+const rtgMe = () => P && P.off ? P.off.find(o => o.rtgMe) : null;
+function rtgScreen(diff) {
+  const r = RTG || { pos: 'rb', name: '', num: 28, games: 0, w: 0, l: 0, yds: 0, td: 0, rec: 0 };
+  let pos = r.pos;
+  const inp = 'style="display:block;width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid #9aa3ad;margin:4px 0 10px"';
+  showOverlay(`
+    <div class="card" role="dialog" aria-labelledby="cardH">
+      <p class="eyebrow">Road to Glory</p>
+      <h2 id="cardH">Be one player. Earn your way.</h2>
+      <p>Pick your position. You control only your player (yellow ring), the coach calls the plays, and the camera rides with you.</p>
+      <div class="seg" role="group" aria-label="Position">${RTG_POS.map(([k, l]) => `<button class="btn" data-rp="${k}" aria-pressed="${k === pos}">${l}</button>`).join('')}</div>
+      <p class="muted" id="rtgHow"></p>
+      <label class="lkh" for="rtgName">Your name</label><input id="rtgName" maxlength="16" ${inp} value="${cleanTxt(r.name || '')}" placeholder="Type your name">
+      <label class="lkh" for="rtgNum">Jersey number</label><input id="rtgNum" type="number" min="0" max="99" ${inp} value="${r.num ?? 28}">
+      ${r.games ? `<p><b>Your career:</b> ${r.games} game${r.games === 1 ? '' : 's'} (${r.w}-${r.l}), ${r.yds} yards, ${r.td} touchdown${r.td === 1 ? '' : 's'}${r.rec ? `, ${r.rec} catches` : ''}. <b>Overall ${rtgOvr(r)}</b></p>` : ''}
+      <button class="primary" id="rtgGo">${r.games ? 'Play the next game' : 'Start my career'}</button>
+      <div class="seg"><button class="btn" id="rtgBack">Back</button>${r.games ? '<button class="btn" id="rtgReset">Start over</button>' : ''}</div>
+    </div>`);
+  const how = { rb: 'You get the handoff on run plays. On pass plays you are a receiver out of the backfield.', qb: 'You run the offense: the coach calls it, you make the throws and the reads.', wr: 'Before the throw, steer your own route with the stick (let go to run the called route). The quarterback looks for you when you get open.' };
+  const setHow = () => { $('rtgHow').textContent = how[pos]; };
+  setHow();
+  ov.querySelectorAll('[data-rp]').forEach(b => b.onclick = () => { pos = b.dataset.rp; ov.querySelectorAll('[data-rp]').forEach(x => x.setAttribute('aria-pressed', x === b)); setHow(); });
+  $('rtgBack').onclick = () => startScreen();
+  if ($('rtgReset')) $('rtgReset').onclick = () => { RTG = null; saveRTG(); rtgScreen(diff); };
+  $('rtgGo').onclick = () => {
+    const num = clamp(parseInt($('rtgNum').value, 10) || 0, 0, 99);
+    RTG = { ...r, pos, name: cleanTxt($('rtgName').value).trim().slice(0, 16), num };
+    saveRTG(); newGame(diff || 'normal', { rtg: true });
+  };
+}
+// the coach's call for your team
+function rtgCall() {
+  if (!G || G.phase !== 'call' || !G.rtg || !myOff()) return;
+  const runs = PLAYBOOK.filter(p => p.group === 'Runs').map(p => p.id);
+  const passes = PLAYBOOK.filter(p => p.group === 'Passes').map(p => p.id);
+  const toGo = G.first - G.los;
+  let id = null;
+  if (!G.conv && G.down === 4) {
+    if (fgDist() <= 47) id = 'fg';
+    else if (toGo > 2 && G.los < 75) id = 'punt';
+  }
+  if (!id) {
+    const passP = G.rtg === 'wr' ? .75 : G.rtg === 'rb' ? (toGo >= 8 ? .35 : .2) : (toGo >= 7 ? .7 : .5);
+    id = pick(Math.random() < passP && passes.length ? passes : runs);
+  }
+  callPlay(id);
+}
+// your numbers, play by play
+function rtgTrack(kind, x) {
+  const st = G.rtgStats; if (!st) return;
+  const c = P.carrier, me = rtgMe(); if (!me) return;
+  const mine = c && (c === me || (G.rtg === 'qb' && P.caught));      // a QB gets credit for his completions
+  if (G.rtg === 'qb' && P.type === 'pass' && (P.caught || kind === 'inc' || kind === 'int')) { st.att++; if (P.caught) st.comp++; }
+  if (!mine || kind === 'inc' || kind === 'int') return;
+  if (c === me && P.caught) st.rec++;
+  const end = kind === 'td' ? 110 : (x != null ? x : c.x);
+  st.yds += Math.round(end - P.L);
+  if (kind === 'td') st.td++;
+}
+function rtgFinish(won) {
+  const st = G.rtgStats; if (!st || !RTG || G.rtgDone) return; G.rtgDone = true;
+  RTG.games = (RTG.games || 0) + 1; RTG[won ? 'w' : 'l'] = (RTG[won ? 'w' : 'l'] || 0) + 1;
+  RTG.yds = (RTG.yds || 0) + st.yds; RTG.td = (RTG.td || 0) + st.td; RTG.rec = (RTG.rec || 0) + st.rec;
+  saveRTG();
+}
+function rtgLine() {
+  const st = G.rtgStats || {}, nm = (RTG && RTG.name) || 'You';
+  return `<p><b>Road to Glory: ${cleanTxt(nm)} #${RTG ? RTG.num : ''}</b>: ${st.yds} yards, ${st.td} touchdown${st.td === 1 ? '' : 's'}${G.rtg === 'qb' ? `, ${st.comp}/${st.att} passing` : `, ${st.rec} catch${st.rec === 1 ? '' : 'es'}`}. Overall now ${rtgOvr(RTG || {})}.</p>
+    <button class="btn" id="rtgNext">Road to Glory: next game</button>`;
+}
+document.addEventListener('click', e => { if (e.target && e.target.id === 'rtgNext') rtgScreen(G && G.diff); });
 let DEF_LIVE = true;                                  // play the other team's drives live (vs. on the scoreboard)
 try { DEF_LIVE = localStorage.getItem('fourth-and-long-defense') !== 'off'; } catch (_) {}
 function aiDo(fn) { NET.remote = true; try { fn(); } finally { NET.remote = false; } }   // the computer pressing its buttons
@@ -4280,6 +4417,7 @@ function aiCall() {
     const pool = Math.random() < passP ? passes : Math.random() < .2 && options.length ? options : runs;
     id = pick(pool.length ? pool : runs);
   }
+  if (id === "fg" || id === "punt") MY_DEF = null;
   aiDo(() => callPlay(id));
 }
 // running: head upfield and slide away from tacklers in front of him; stay inbounds
@@ -4324,6 +4462,7 @@ function aiThink() {
       let sep = 1e9;
       for (const d of p.def) { if (d.stun > 0) continue; const dd = Math.hypot(d.x - at.x, d.y - at.y) - Math.hypot(d.vx || 0, d.vy || 0) * t * .5; sep = Math.min(sep, dd); }
       let s = sep + Math.max(0, at.x - p.L) * .03;
+      if (r.rtgMe) s += 1.4;                                   // Road to Glory: he's looking for you
       if (at.x - p.L >= need) s += late ? 1.6 : .5;            // past the sticks, extra on 3rd and 4th down
       if (sep < 1.2) s -= 3;                                    // tight coverage: don't throw into it
       if (s > bs) { bs = s; best = r; bsep = sep; }
@@ -4345,6 +4484,7 @@ function aiThink() {
     else if ((pressure && p.t > 1.6) || p.t > 3.2) p.aiScramble = true;   // nobody open: take off and run
     return;
   }
+  if (c.rtgMe) return;                                // you make your own moves
   if (p.ball || p.kick || (p.aiMoveCd || 0) > p.t) return;
   const d = p.def.find(d => !d.eng && !(d.stun > 0) && d.x - c.x > 0 && d.x - c.x < 2.6 && Math.abs(d.y - c.y) < 1.6);
   if (!d) return;
@@ -5999,7 +6139,7 @@ function drawPlayer(e, col, ring, hasBall) {
   }
   if (qbA && fx < 0) [qbA, qbB] = [qbB, qbA];    // facing left, the near arm is the other one
   const parts = [
-    { d: .12 * fx, f: n => leg(.12, legBack + tuckA + st * .7 + rd * (RD ? RD.a1 : 0), n, ph) },
+    { d: .12 * fx, f: n => leg(.12, legBack + tuckA + (e.kickLeg || 0) + st * .7 + rd * (RD ? RD.a1 : 0), n, ph) },
     { d: -.12 * fx, f: n => leg(-.12, legBack * .9 + tuckA + st * .35 + rd * (RD ? RD.a2 : 0), n, ph + Math.PI) },     // opposite stride, staggered stance
     { d: .3 * fx + .01, f: n => arm(BLD.armV, -swing * 1.1, n, hasBall && fx >= 0, !st && (e.blocking || e.wrap || (e.point && !(hasBall && fx >= 0))),
         e.celA1 || qbA || (reach ? 'reach' : catchPose || (st > .5 ? (fx >= 0 ? 'down' : 'rest') : rd > .5 ? RD.arms : null))), arm: 1 },
@@ -6069,8 +6209,9 @@ function shade(col, amt) {
 let BALL_PREV = null;
 function drawBall(x, y, h, shadow, still) {   // still: "tee" (standing on the kicking tee) or "ground" (lying dead on the turf), no spin
   const p = proj(x, y, h), k = p.k, now = performance.now();
+  if (still === "tee") { const g = proj(x, y); ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.moveTo(g.sx - .18 * g.k, g.sy); ctx.lineTo(g.sx + .18 * g.k, g.sy); ctx.lineTo(g.sx + .07 * g.k, g.sy - .3 * g.k); ctx.lineTo(g.sx - .07 * g.k, g.sy - .3 * g.k); ctx.closePath(); ctx.fill(); }   // kicking tee
   if (shadow) { const g = proj(x, y); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(g.sx, g.sy, .4 * k, .14 * k, 0, 0, 7); ctx.fill(); }
-  let ang = still === "tee" ? -1.3 : still ? .05 : BALL_PREV && now - BALL_PREV.t < 150 && BALL_PREV.ang != null ? BALL_PREV.ang : -.2;
+  let ang = still === "tumble" ? now / 1000 * 10 : still === "tee" ? -1.3 : still ? .05 : BALL_PREV && now - BALL_PREV.t < 150 && BALL_PREV.ang != null ? BALL_PREV.ang : -.2;
   if (!still && BALL_PREV && now - BALL_PREV.t < 150) {
     const q = proj(BALL_PREV.x, BALL_PREV.y, BALL_PREV.h), dx = p.sx - q.sx, dy = p.sy - q.sy;
     if (Math.hypot(dx, dy) > .4) ang = Math.atan2(dy, dx);
@@ -6111,7 +6252,7 @@ function draw() {
   const holder = P.ball || P.kick ? null : (P.carrier || P.qb);
   const all = P.def.map(d => [d, COL.cpu]).concat(P.off.map(o => [o, COL.you])).sort((a, b) => a[0].y - b[0].y);
   for (const [e, col] of all) {
-    drawPlayer(e, col, G.phase === 'live' && (e === P.carrier || (P.ball && !P.ball.pitch && e === P.ball.rec && myOff()) || ((TWO || NET.on || aiOff()) && e === P.p2 && '#ffd54a')), e === holder);   // yellow ring: player 2's defender
+    drawPlayer(e, col, G.phase === 'live' && (e === P.carrier || (P.ball && !P.ball.pitch && e === P.ball.rec && myOff()) || ((TWO || NET.on || aiOff()) && e === P.p2 && '#ffd54a') || (G.rtg && e.rtgMe && '#ffd54a')), e === holder);   // yellow ring: player 2's defender
   }
   // your defender is off the edge for a moment (the camera is still catching up): a yellow arrow points to him
   if (G.phase === 'live' && P.p2 && (TWO || NET.on || aiOff())) {
@@ -6131,7 +6272,7 @@ function draw() {
   if (P.loose) drawBall(P.loose.x, P.loose.y, P.loose.h, true, P.loose.hit ? "ground" : null);   // incomplete: the ball on the turf
   if (P.kick) {                                // the kickoff / punt, high in the air
     const b = P.kick, u = clamp(b.t / b.dur, 0, 1);
-    drawBall(b.from.x + (b.to.x - b.from.x) * u, b.from.y + (b.to.y - b.from.y) * u, .5 + Math.sin(Math.PI * u) * b.high + 1.2 * u, true, b.t <= 0 ? "tee" : null);
+    drawBall(b.from.x + (b.to.x - b.from.x) * u, b.from.y + (b.to.y - b.from.y) * u, .5 + Math.sin(Math.PI * u) * b.high + 1.2 * u, true, b.t <= 0 ? "tee" : "tumble");
   }
   // player names float over their heads; labels that would overlap get stacked
   const wr = num => P.off.find(o => o.num === num);
@@ -6299,7 +6440,9 @@ function frame(now) {
     requestAnimationFrame(frame); return;
   }
   if (G && P && (G.phase === 'live' || G.phase === 'dead') && ov.hidden) { recordFrame(dt); sealHighlight(); }
-  if (aiOff() && G.phase === 'call' && ov.hidden && !REPLAY) { G.aiWait = (G.aiWait || 0) + dt; if (G.aiWait > 1.6) { G.aiWait = 0; aiCall(); } }   // the computer calls its play
+  if (G && G.rtg && myOff() && G.phase === 'call' && ov.hidden && !REPLAY && G.rtg !== 'qb' && !G.conv) { G.rtgWait = (G.rtgWait || 0) + dt; if (G.rtgWait > 1.4) { G.rtgWait = 0; rtgCall(); } }
+  if (G && G.rtg === 'qb' && myOff() && G.phase === 'call' && ov.hidden && !REPLAY && !G.conv) { G.rtgWait = (G.rtgWait || 0) + dt; if (G.rtgWait > 6) { G.rtgWait = 0; rtgCall(); } }   // QB: pick your own, or the coach sends one in
+  if (aiOff() && G.phase === 'call' && ov.hidden && !REPLAY) { G.aiWait = (G.aiWait || 0) + dt; if (G.aiWait > (MY_DEF || G.rtg || G.conv ? 1.6 : 15)) { G.aiWait = 0; aiCall(); } }   // the computer calls its play
   if (G && P && G.phase === 'live' && !P.over && ov.hidden) {
     if (P.firstAtSnap == null) P.firstAtSnap = G.first;
     update(dt); renderRail(false);
@@ -6351,6 +6494,10 @@ function frame(now) {
   if (G && P && (G.phase === 'live' || G.phase === 'dead')) {
     P.holdZoom = Math.min(P.holdZoom ?? 1, zoomT);
     zoomT = P.holdZoom;
+  }
+  if (G && G.rtg && P && !P.ret && myOff() && (G.phase === 'live' || G.phase === 'call' || G.phase === 'dead')) {
+    const me = rtgMe();
+    if (me) { const foc = P.ball && P.ball.rec === me ? P.ball.to : me; target = foc.x + 4; zoomT = 1.05; }
   }
   camZoom += (zoomT - camZoom) * Math.min(1, dt * 2.5);
   applyZoom();
