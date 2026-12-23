@@ -699,7 +699,7 @@ function teamScreen(back) {
 }
 function awardTeamPoints(won) {
   const td = G.stats ? G.stats.passTD + G.stats.rushTD : 0;
-  const n = (won ? 3 : 1) + td;
+  const n = (won ? 1 : 0) + (td >= 4 ? 1 : 0);   // just a little: 1 for a win, 1 more for a big day
   TEAM.pts += n;
   const before = TEAM.wins || 0;
   if (won) TEAM.wins = before + 1;
@@ -711,24 +711,24 @@ function awardTeamPoints(won) {
 
 /* ---------- challenges (one-time goals that pay upgrade points) and the record book ---------- */
 const CHALLENGES = [
-  { id: 'win1', name: 'First win', desc: 'Win a game.', pts: 3, test: c => c.won },
-  { id: 'air', name: 'Air raid', desc: 'Throw for 200 yards in one game.', pts: 4, test: c => c.st.passYds >= 200 },
-  { id: 'ground', name: 'Ground and pound', desc: 'Run for 150 yards in one game.', pts: 4, test: c => c.st.rushYds >= 150 },
-  { id: 'gun', name: 'Gunslinger', desc: 'Throw 3 touchdown passes in one game.', pts: 4, test: c => c.st.passTD >= 3 },
-  { id: 'house', name: 'House call', desc: 'Score a touchdown from 50 yards or more.', pts: 4, test: c => c.lg.td >= 50 },
-  { id: 'fifty', name: 'Half a hundred', desc: 'Score 50 points in one game.', pts: 5, test: c => G.you >= 50 },
-  { id: 'shutout', name: 'Shutout', desc: 'Win without letting the other team score.', pts: 5, test: c => c.won && G.cpu === 0 },
-  { id: 'snow', name: 'Snow day', desc: 'Win a game in the snow.', pts: 4, test: c => c.won && WX.weather === 'snow' },
-  { id: 'rain', name: 'Mudder', desc: 'Win a game in the rain.', pts: 3, test: c => c.won && WX.weather === 'rain' },
-  { id: 'ot', name: 'Overtime thriller', desc: 'Win a game in overtime.', pts: 4, test: c => c.won && G.ot > 0 },
-  { id: 'two', name: 'Go for two', desc: 'Make a two-point conversion.', pts: 3, test: c => !!G.twoPt },
-  { id: 'dive', name: 'Lay out', desc: 'Make a diving catch.', pts: 2, test: c => !!G.dove },
-  { id: 'juke', name: 'Ankle breaker', desc: 'Make 5 defenders miss with jukes in one game.', pts: 3, test: c => (G.missed || 0) >= 5 },
-  { id: 'mine', name: 'Drew it up', desc: 'Score a touchdown on a play you designed.', pts: 3, test: c => !!G.myPlayTD },
-  { id: 'allpro', name: 'All-Pro', desc: 'Win a game on All-Pro.', pts: 5, test: c => c.won && G.diff === 'hard' },
-  { id: 'bell', name: 'Ring the Bell', desc: 'Beat Oklahoma in the rivalry game.', pts: 5, test: c => c.won && !!G.rival },
-  { id: 'unbeaten', name: 'Unbeaten', desc: 'Finish a career season without a loss.', pts: 8, test: c => !!c.season && c.season.done && c.season.l === 0 },
-  { id: 'champ', name: 'National champions', desc: 'Win the National Championship.', pts: 8, test: c => c.won && !!c.gm && c.gm.title === 'National Championship' }
+  { id: 'win1', name: 'First win', desc: 'Win a game.', pts: 1, test: c => c.won },
+  { id: 'air', name: 'Air raid', desc: 'Throw for 200 yards in one game.', pts: 1, test: c => c.st.passYds >= 200 },
+  { id: 'ground', name: 'Ground and pound', desc: 'Run for 150 yards in one game.', pts: 1, test: c => c.st.rushYds >= 150 },
+  { id: 'gun', name: 'Gunslinger', desc: 'Throw 3 touchdown passes in one game.', pts: 1, test: c => c.st.passTD >= 3 },
+  { id: 'house', name: 'House call', desc: 'Score a touchdown from 50 yards or more.', pts: 1, test: c => c.lg.td >= 50 },
+  { id: 'fifty', name: 'Half a hundred', desc: 'Score 50 points in one game.', pts: 1, test: c => G.you >= 50 },
+  { id: 'shutout', name: 'Shutout', desc: 'Win without letting the other team score.', pts: 1, test: c => c.won && G.cpu === 0 },
+  { id: 'snow', name: 'Snow day', desc: 'Win a game in the snow.', pts: 1, test: c => c.won && WX.weather === 'snow' },
+  { id: 'rain', name: 'Mudder', desc: 'Win a game in the rain.', pts: 1, test: c => c.won && WX.weather === 'rain' },
+  { id: 'ot', name: 'Overtime thriller', desc: 'Win a game in overtime.', pts: 1, test: c => c.won && G.ot > 0 },
+  { id: 'two', name: 'Go for two', desc: 'Make a two-point conversion.', pts: 1, test: c => !!G.twoPt },
+  { id: 'dive', name: 'Lay out', desc: 'Make a diving catch.', pts: 1, test: c => !!G.dove },
+  { id: 'juke', name: 'Ankle breaker', desc: 'Make 5 defenders miss with jukes in one game.', pts: 1, test: c => (G.missed || 0) >= 5 },
+  { id: 'mine', name: 'Drew it up', desc: 'Score a touchdown on a play you designed.', pts: 1, test: c => !!G.myPlayTD },
+  { id: 'allpro', name: 'All-Pro', desc: 'Win a game on All-Pro.', pts: 1, test: c => c.won && G.diff === 'hard' },
+  { id: 'bell', name: 'Ring the Bell', desc: 'Beat Oklahoma in the rivalry game.', pts: 1, test: c => c.won && !!G.rival },
+  { id: 'unbeaten', name: 'Unbeaten', desc: 'Finish a career season without a loss.', pts: 2, test: c => !!c.season && c.season.done && c.season.l === 0 },
+  { id: 'champ', name: 'National champions', desc: 'Win the National Championship.', pts: 2, test: c => c.won && !!c.gm && c.gm.title === 'National Championship' }
 ];
 const REC_KEY = 'fourth-and-long-records-v1';
 let RECS = { done: {}, best: {} };
