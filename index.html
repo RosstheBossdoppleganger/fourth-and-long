@@ -349,8 +349,8 @@ function newGame(diff, opts = {}) {
 let WX = { time: 'day', weather: 'clear' };              // day by default (brighter); night is still on the start screen
 let STYLE = 'real';                                        // player look: 'real' or 'chunky' (remembered on this device)
 let CAM = 'side';                                         // camera: 'side' (sideline) or 'bird' (bird's-eye, from high above); remembered on this device
-CAM = 'behind';                                           // behind the play (his pick from a picture); bird's-eye is the other choice
-try { if (localStorage.getItem('fourth-and-long-cam2') === 'bird') CAM = 'bird'; } catch (_) {}
+CAM = 'bird';                                             // bird's-eye is normal again (his call); behind the play is the other choice on the menu
+try { if (localStorage.getItem('fourth-and-long-cam3') === 'behind') CAM = 'behind'; } catch (_) {}
 try { STYLE = localStorage.getItem('fourth-and-long-style') || 'real'; } catch (_) {}
 let PRECIP = [];
 const TRAC = () => WX.weather === 'snow' ? .55 : WX.weather === 'rain' ? .75 : 1;   // how well cleats grip
@@ -3997,7 +3997,7 @@ function startScreen() {
   $('go').onclick = () => firstTime(() => matchupScreen(pick));
   $('rtgBtn').onclick = () => rtgScreen(pick);
   $("stadBtn").onclick = () => stadiumScreen(startScreen);
-  $("camBtn").onclick = () => { CAM = CAM === "bird" ? "behind" : "bird"; try { localStorage.setItem("fourth-and-long-cam2", CAM); } catch (_) {} startScreen(); };
+  $("camBtn").onclick = () => { CAM = CAM === "bird" ? "behind" : "bird"; try { localStorage.setItem("fourth-and-long-cam3", CAM); } catch (_) {} startScreen(); };
   $('season').onclick = () => firstTime(() => { newSeason(pick); showSeasonHub(); });
   $('howto').onclick = () => howToPlay(startScreen);
   if ($('keysBtn')) $('keysBtn').onclick = () => controlsScreen(startScreen);
