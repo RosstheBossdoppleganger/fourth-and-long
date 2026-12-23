@@ -3988,7 +3988,6 @@ function startScreen() {
       ${installHtml()}
       <button class="primary" id="rtgBtn">Road to Glory</button>
       <p class="muted">Play as one player, a running back, quarterback or wide receiver, and build a career.</p>
-      <div class="ideas"><label class="lkh" for="ideaTx">What should I add to the game?</label><textarea id="ideaTx" rows="3" maxlength="600" placeholder="Type your idea here..." style="display:block;width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid #9aa3ad;margin:4px 0 6px;resize:vertical"></textarea><button class="btn" id="ideaGo">Send idea</button><p class="muted" id="ideaMsg" aria-live="polite"></p></div>
     </div>`);
   let pick = cur;
   ov.querySelectorAll('[data-diff]').forEach(b => b.onclick = () => {
@@ -4036,7 +4035,6 @@ function startScreen() {
   $("celeb").onclick = () => celebScreen(startScreen);
   $('designer').onclick = () => playDesigner(startScreen);
   $('recs').onclick = () => recordBook(startScreen);
-  $("ideaGo").onclick = sendIdea;
   $('sound').onclick = () => {
     SOUND = !SOUND; try { localStorage.setItem('fourth-and-long-sound', SOUND ? 'on' : 'off'); } catch (_) {}
     $('sound').textContent = 'Sound (bell and band): ' + (SOUND ? 'On' : 'Off'); $('sound').setAttribute('aria-pressed', SOUND);
