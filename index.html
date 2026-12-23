@@ -308,15 +308,20 @@ function newGame(diff, opts = {}) {
     rival = !!g.rival;
     seasonWx(g, SEASON.week); WX = { time: g.time, weather: g.weather };
     opp = g.opp; oppRank = g.rank; myRank = SEASON.rank; title = g.title || (g.rival ? 'Rivalry game' : ''); season = true;
+  } else if (opts.oppTeam) {
+    opp = opts.oppTeam; oppRank = pollRank(opp); myRank = pollRank(myName());
+    WX = { time: opts.time || WX.time, weather: opts.weather || WX.weather };
   } else {
     const t = TEAMS[ri(0, TEAMS.length - 1)];
     opp = t[0]; oppRank = Math.random() < .6 ? ri(1, 25) : null; myRank = Math.random() < .6 ? ri(1, 25) : null;
     WX = { time: opts.time || WX.time, weather: opts.weather || WX.weather };
   }
   makePrecip();
+  OPP_CUR = opts.oppTeam ? stadByName(opts.oppTeam) : null; applyTeamKit();
   G = { diff, you: 0, cpu: 0, q: 1, clock: QLEN, los: 35, first: 45, down: 1, phase: 'call', pendingCpu: null,
         opp, oppRank, myRank, title, season, rival, stats: { passYds: 0, passTD: 0, rushYds: 0, rushTD: 0 }, stickers: 0 };
   if (opts.online) { G.off = 'host'; G.opp = NET.them; G.oppRank = G.myRank = null; G.title = ''; G.ptsSeen = 0; SWAPKIT = false; NET.gLast = null; NET.over = false; }
+  if (opts.oppTeam) { const a = teamRate(myName()), b = teamRate(opts.oppTeam); G.adjO = clamp(1 + (b.def - a.off) * .004, .9, 1.1); G.adjD = clamp(1 + (b.off - a.def) * .004, .9, 1.1); }
   if (opts.rtg) { G.rtg = RTG.pos; G.rtgStats = { yds: 0, td: 0, rec: 0, att: 0, comp: 0 }; }
   if (DEF_LIVE && !opts.online && !opts.rtg) { G.vsLive = true; G.off = 'host'; G.them = G.opp; G.ptsSeen = 0; SWAPKIT = false; }   // you'll play defense live
   hideOverlay();
@@ -407,14 +412,14 @@ function updateHUD() {
   if ((NET.on && NET.host) || G.vsLive) {          // online or live defense: Bullard (the host) on the left always; the dot shows who has the ball
     const h = G.off === 'host' ? G.you : G.cpu, g = G.off === 'host' ? G.cpu : G.you;
     $('sYou').textContent = h; $('sCpu').textContent = g;
-    $('nYou').textContent = (G.off === 'host' ? '● ' : '') + (G.vsLive ? rankTxt(G.myRank) : '') + 'Bullard'; $('nCpu').textContent = (G.vsLive ? rankTxt(G.oppRank) : '') + themName() + (G.off !== 'host' ? ' ●' : '');
+    $('nYou').textContent = (G.off === 'host' ? '● ' : '') + (G.vsLive ? rankTxt(G.myRank) : '') + myName(); $('nCpu').textContent = (G.vsLive ? rankTxt(G.oppRank) : '') + themName() + (G.off !== 'host' ? ' ●' : '');
     $('qtr').textContent = G.sd ? 'OT' : 'Q' + G.q; $('clk').textContent = G.sd ? '' : fmt(G.clock);
     const tg = G.first >= 110 ? 'Goal' : Math.max(1, Math.round(G.first - G.los));
     $('dd').textContent = G.phase === 'over' ? 'Final' : G.conv ? 'Two-point try' : ['1st', '2nd', '3rd', '4th'][G.down - 1] + ' & ' + tg + ' · ' + spotName(G.los);
     return;
   }
   $('sYou').textContent = G.you; $('sCpu').textContent = G.cpu;
-  $('nYou').textContent = rankTxt(G.myRank) + 'Bullard';
+  $('nYou').textContent = rankTxt(G.myRank) + myName();
   $('nCpu').textContent = rankTxt(G.oppRank) + (G.opp || 'Visitors');
   $('qtr').textContent = G.ot ? 'OT' + G.ot : 'Q' + G.q; $('clk').textContent = G.ot ? '' : fmt(G.clock);
   const toGo = G.first >= 110 ? 'Goal' : Math.max(1, Math.round(G.first - G.los));
@@ -532,7 +537,7 @@ function recordFrame(dt) {
 }
 // called as a play ends: is it worth replaying?
 function tagHighlight(kind, x) {
-  const c = P.carrier, who = tmName(c) || (c && c.num != null ? '#' + c.num : 'Bullard');
+  const c = P.carrier, who = tmName(c) || (c && c.num != null ? '#' + c.num : myName());
   const gain = P.ret ? 0 : Math.round(Math.min(110, x || 0) - P.L);
   let what = null, score = 0;
   if (kind === 'td') { what = P.ret ? `${who}'s ${P.ret} return touchdown` : `${who}'s ${Math.max(1, gain)}-yard touchdown`; score = 50 + gain; }
@@ -795,6 +800,7 @@ function applyLook() {
 function applyTeamKit() {
   KIT.off = teamKit();
   if (!KIT.defBase) KIT.defBase = KIT.def;
+  if (typeof OPP_CUR !== 'undefined' && OPP_CUR) { KIT.def = oppKit(OPP_CUR); return; }
   KIT.def = colDist(KIT.off.jersey, KIT.defBase.jersey) < 90 ? { ...KIT.defBase, jersey: '#f5f6f8', side: '#6b1a25', stripe: '#6b1a25', sock: '#f5f6f8', num: '#6b1a25', numEdge: '#ffffff', numShadow: null, band: '#6b1a25', band2: '#6b1a25' } : KIT.defBase;
 }
 // which touchdown celebration to do
@@ -1094,7 +1100,7 @@ function saveMyPlays() {
 
 function buildPlay(id) {
   const pd = playById(id);
-  const L = G.los, c = MID + rnd(-2, 2), ds = G.off === "cpu" ? 1.1 / DIFF[G.diff].spd : DIFF[G.diff].spd * 1.05;   // your defense: harder = the computer's offense is quicker
+  const L = G.los, c = MID + rnd(-2, 2), ds = G.off === "cpu" ? 1.1 / DIFF[G.diff].spd : DIFF[G.diff].spd * 1.05 * (G.adjO || 1);   // your defense: harder = the computer's offense is quicker
   const off = [], def = [];
   [-6, -3, 0, 3, 6].forEach((o, i) => off.push(mk('off', 'ol', L - 1.8, c + o, 5.6, { num: 70 + i, block: 'line' })));
   const qp = pd.qb || [-4.5, 0], rp = pd.rb || [-7, .5];
@@ -1109,7 +1115,7 @@ function buildPlay(id) {
   const r4 = rate(mk('off', 'wr', L - 1.6, c - 8.5, 8.5, { num: 11 }), 'r4');          // second slot: the spread
   off.push(qb, rb, r1, r2, r3, r4);
   if (G.rtg && G.off !== 'cpu' && RTG) { const me = G.rtg === 'qb' ? qb : G.rtg === 'rb' ? rb : r1; me.rtgMe = true; me.num = RTG.num; }
-  if (G.off === "cpu") for (const o of off) o.spd *= 1.05;   // the computer's players are a step quicker
+  if (G.off === "cpu") for (const o of off) o.spd *= 1.05 * (G.adjD || 1);   // the computer's players are a step quicker
   if (pd.vel) for (const [n, v] of Object.entries(pd.vel)) { const o = { qb, rb, r3, r4 }[n]; o.vx = v[0]; o.vy = v[1]; }
   const who = { r1, r2, r3, r4, rb }, recs = [];
   let key = 1;
@@ -1282,8 +1288,8 @@ function callPlay(type) {
   toastPlay(playById(type).name);
   const nm = playById(type).name, qn = callName(P.qb);
   if (G.off && G.off !== 'host') say(`${themName()} ${G.conv ? 'tries for two with' : pick(['comes out in', 'lines up in', 'goes with'])} ${nm}.`);   // the other team's ball
-  else say(G.conv ? `Two-point try. Bullard goes with ${nm}.` : pick([`Here's the snap. ${nm}.`, `${qn} takes the snap. ${nm}.`, `Bullard comes out in ${nm}.`,
-    G.down === 3 ? `Big third down for Bullard. ${nm}.` : G.down === 4 ? `Going for it on fourth down! ${nm}.` : `${qn} barks out the count... ${nm}.`]));
+  else say(G.conv ? `Two-point try. ${myName()} goes with ${nm}.` : pick([`Here's the snap. ${nm}.`, `${qn} takes the snap. ${nm}.`, `${myName()} comes out in ${nm}.`,
+    G.down === 3 ? `Big third down for ${myName()}. ${nm}.` : G.down === 4 ? `Going for it on fourth down! ${nm}.` : `${qn} barks out the count... ${nm}.`]));
   renderRail(true);
 }
 function fgDist() { return Math.round(110 - G.los + 17); }
@@ -2691,7 +2697,7 @@ function otCpuTurn() {
     <div class="card" role="dialog" aria-labelledby="cardH">
       <p class="eyebrow">Overtime ${n} · ${oppName()} ball</p>
       <h2 id="cardH">${how}</h2>
-      <div class="final"><span class="y">Bullard ${G.you}</span><span class="c">${oppName()} ${G.cpu}</span></div>
+      <div class="final"><span class="y">${escH(myName())} ${G.you}</span><span class="c">${oppName()} ${G.cpu}</span></div>
       <button class="primary" id="go">${decided ? 'See final score' : 'Next overtime'}</button>
     </div>`);
   $('go').onclick = () => { hideOverlay(); decided ? gameOver() : startOT(n + 1); };
@@ -3057,7 +3063,7 @@ function halftimeStep(dt) {
     showOverlay(`
       <div class="card" role="dialog" aria-labelledby="cardH">
         <p class="eyebrow">Halftime</p>
-        <h2 id="cardH">Bullard ${G.vsLive && G.off !== 'host' ? G.cpu : G.you}, ${G.vsLive ? themName() : oppName()} ${G.vsLive && G.off !== 'host' ? G.you : G.cpu}</h2>
+        <h2 id="cardH">${escH(myName())} ${G.vsLive && G.off !== 'host' ? G.cpu : G.you}, ${G.vsLive ? themName() : oppName()} ${G.vsLive && G.off !== 'host' ? G.you : G.cpu}</h2>
         <p>${G.vsLive ? themName() : oppName()} gets the ball to start the second half.</p>
         <button class="primary" id="go">Start the second half</button>
       </div>`);
@@ -3880,8 +3886,8 @@ function gameOver() {
       <div class="card" role="dialog" aria-labelledby="cardH">
       ${G.rtg ? rtgLine() : ''}
         <p class="eyebrow">Final${G.ot ? ' · ' + G.ot + 'OT' : ''}${G.title ? ' · ' + G.title : ''} · ${DIFF[G.diff].label}</p>
-        <h2 id="cardH">${won ? 'Bullard wins!' : `${oppName()} wins`}</h2>
-        <div class="final"><span class="y">Bullard ${G.you}</span><span class="c">${oppName()} ${G.cpu}</span></div>
+        <h2 id="cardH">${won ? escH(myName()) + ' wins!' : `${oppName()} wins`}</h2>
+        <div class="final"><span class="y">${escH(myName())} ${G.you}</span><span class="c">${oppName()} ${G.cpu}</span></div>
         <p class="stats">Passing ${st.passYds} yds, ${st.passTD} TD · Rushing ${st.rushYds} yds, ${st.rushTD} TD · ${G.stickers || 0} helmet stickers earned</p>
         ${si ? si.lines.map(l => `<p>${l}</p>`).join('') : ''}
         <p class="stats">+${earned.n} upgrade point${earned.n === 1 ? '' : 's'} for your team (${TEAM.pts} to spend)</p>
@@ -3979,7 +3985,7 @@ function startScreen() {
     TWO = b.dataset.pl === '2'; try { localStorage.setItem('fourth-and-long-2p', TWO ? 'on' : 'off'); } catch (_) {}
     ov.querySelectorAll('[data-pl]').forEach(x => x.setAttribute('aria-pressed', x === b)); renderHelp();
   });
-  $('go').onclick = () => firstTime(() => newGame(pick));
+  $('go').onclick = () => firstTime(() => matchupScreen(pick));
   $('rtgBtn').onclick = () => rtgScreen(pick);
   $("stadBtn").onclick = () => stadiumScreen(startScreen);
   $('season').onclick = () => firstTime(() => { newSeason(pick); showSeasonHub(); });
@@ -4004,7 +4010,7 @@ function startScreen() {
 }
 function updateHUDIdle() {
   $('sYou').textContent = 0; $('sCpu').textContent = 0; $('qtr').textContent = 'Q1';
-  $('nYou').textContent = 'Bullard'; $('nCpu').textContent = 'Visitors';
+  $('nYou').textContent = myName(); $('nCpu').textContent = 'Visitors';
   $('clk').textContent = fmt(QLEN); $('dd').textContent = 'Kickoff';
 }
 
@@ -5518,6 +5524,75 @@ const teamKit = () => {
 };
 // the computer's maroon clashes with some schools: they wear white then
 const colDist = (a, b) => { const p = c => { const n = parseInt(c.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }; const x = p(a), y = p(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
+// team ratings (my own estimates of each program's strength; 99 is the best)
+const RATE_DATA = `Alabama:90,Arkansas:78,Auburn:82,Florida:82,Georgia:92,Kentucky:76,LSU:87,Mississippi State:76,Missouri:83,Oklahoma:86,Ole Miss:88,South Carolina:82,Tennessee:86,Texas:91,Texas A&M:89,Vanderbilt:82,
+Illinois:82,Indiana:90,Iowa:82,Maryland:74,Michigan:87,Michigan State:74,Minnesota:77,Nebraska:79,Northwestern:74,Ohio State:94,Oregon:92,Penn State:84,Purdue:70,Rutgers:74,UCLA:73,USC:85,Washington:82,Wisconsin:75,
+Arizona:76,Arizona State:81,Baylor:79,BYU:84,Cincinnati:77,Colorado:76,Houston:79,Iowa State:79,Kansas:76,Kansas State:78,Oklahoma State:70,TCU:80,Texas Tech:87,UCF:74,Utah:84,West Virginia:72,
+Boston College:70,California:74,Clemson:85,Duke:79,Florida State:78,Georgia Tech:82,Louisville:81,Miami:89,NC State:76,North Carolina:74,Pitt:78,SMU:82,Stanford:70,Syracuse:72,Virginia:79,Virginia Tech:75,Wake Forest:72,
+Notre Dame:91,UConn:72,Boise State:78,Colorado State:66,Fresno State:71,Oregon State:70,San Diego State:72,Texas State:72,Utah State:69,Washington State:70,
+Air Force:68,Hawaii:70,Nevada:64,New Mexico:70,North Dakota State:74,Northern Illinois:67,San Jose State:68,UNLV:75,UTEP:63,Wyoming:66,
+Army:72,Charlotte:62,East Carolina:71,FAU:66,Memphis:76,Navy:76,North Texas:76,Rice:64,South Florida:77,Temple:65,Tulane:78,Tulsa:64,UAB:63,UTSA:72,
+Delaware:66,FIU:65,Jacksonville State:70,Kennesaw State:67,Liberty:72,Louisiana Tech:67,Middle Tennessee:63,Missouri State:66,New Mexico State:62,Sam Houston:63,Western Kentucky:70,
+Akron:61,Ball State:62,Bowling Green:64,Buffalo:68,Central Michigan:66,Eastern Michigan:63,Kent State:60,Miami (OH):70,Ohio:71,Sacramento State:66,Toledo:72,UMass:60,Western Michigan:70,
+App State:72,Arkansas State:67,Coastal Carolina:66,Georgia Southern:69,Georgia State:62,James Madison:80,Louisiana:68,Marshall:68,Old Dominion:72,South Alabama:67,Southern Miss:70,Troy:69,ULM:63`;
+const RATES = {};
+for (const kv of RATE_DATA.split(',')) { const i = kv.lastIndexOf(':'); RATES[kv.slice(0, i).trim()] = +kv.slice(i + 1); }
+function teamRate(n) {
+  const ovr = RATES[n] || 70;
+  let h = 0; for (const ch of n) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  const d = (h % 9) - 4;                                    // some teams lean offense, some defense
+  return { ovr, off: clamp(ovr + d, 40, 99), def: clamp(ovr - d, 40, 99) };
+}
+const myName = () => curStad().n;
+const stadByName = n => STADIUMS.find(t => t.n === n);
+var OPP_CUR = null;
+let OPP_T = null;                                          // the school you picked to play (quick games)
+// the visitors wear white with their school's color for the numbers and trim
+function oppKit(t) {
+  const [hel] = HELMETS[t.n] || [t.c1];
+  return { jersey: '#f5f6f8', helmet: hel, pants: '#f1f2f4', stripe: t.c1, sock: '#f5f6f8', glove: t.c1,
+    num: t.c1, numEdge: lightCol(t.c2) ? shade(t.c1, -.45) : t.c2, numShadow: null, side: t.c1, mask: lightCol(hel) ? t.c1 : '#d8d8d8',
+    hstripe: lightCol(hel) ? t.c1 : t.c2, hstripe2: null, band: t.c1, band2: t.c2, cleat: '#151515' };
+}
+function matchupScreen(diff) {
+  const opts = sel => [...new Set(STADIUMS.map(t => t.conf))].map(g => `<optgroup label="${escH(g)}">` +
+    STADIUMS.filter(t => t.conf === g).map(t => `<option value="${escH(t.n)}"${t.n === sel ? ' selected' : ''}>${escH(t.n)} ${escH(t.m)} (${teamRate(t.n).ovr})</option>`).join('') + '</optgroup>').join('');
+  if (!OPP_T || OPP_T === STAD) { const pool = STADIUMS.filter(t => t.n !== STAD); OPP_T = pool[ri(0, pool.length - 1)].n; }
+  const selSty = 'style="display:block;width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid #9aa3ad;margin:4px 0 8px"';
+  const card = (n, who) => {
+    const t = stadByName(n), r = teamRate(n);
+    const bar = (lab, v) => `<div style="display:flex;align-items:center;gap:8px;margin:3px 0"><span style="width:62px">${lab}</span><span style="flex:1;height:10px;background:#d9dde2;border-radius:5px;overflow:hidden"><span style="display:block;height:100%;width:${(v - 40) / 59 * 100}%;background:${t.c1}"></span></span><b style="width:26px;text-align:right">${v}</b></div>`;
+    return `<div style="border:2px solid ${t.c1};border-radius:10px;padding:8px 10px;margin:6px 0">
+      <div style="display:flex;align-items:center;gap:10px"><span aria-hidden="true" style="flex:none;width:44px;height:44px;border-radius:50%;background:${t.c1};border:4px solid ${t.c2};color:${lightCol(t.c1) ? '#111' : '#fff'};display:flex;align-items:center;justify-content:center;font-weight:800;font-size:${t.ab.length > 3 ? 10 : 14}px">${escH(t.ab)}</span>
+      <span><small>${who}</small><br><b>${escH(t.n)} ${escH(t.m)}</b><br><small>${escH(t.conf)}</small></span>
+      <span style="margin-left:auto;text-align:center"><small>OVR</small><br><b style="font-size:26px">${r.ovr}</b></span></div>
+      ${bar('Offense', r.off)}${bar('Defense', r.def)}</div>`;
+  };
+  showOverlay(`
+    <div class="card" role="dialog" aria-labelledby="cardH">
+      <p class="eyebrow">Play a game</p>
+      <h2 id="cardH">Pick the matchup</h2>
+      <label class="lkh" for="muMe">Your team</label><select id="muMe" ${selSty}>${opts(STAD)}</select>
+      ${card(STAD, 'Your team, at ' + escH(curStad().st))}
+      <label class="lkh" for="muOpp">Opponent</label><select id="muOpp" ${selSty}>${opts(OPP_T)}</select>
+      ${card(OPP_T, 'Opponent')}
+      <div class="seg"><button class="btn" id="muRand">Random opponent</button><button class="btn" id="muBack">Back</button></div>
+      <button class="primary" id="muGo">Kick off</button>
+    </div>`);
+  $('muMe').onchange = () => {
+    STAD = $('muMe').value; try { localStorage.setItem('fourth-and-long-stadium', STAD); } catch (_) {}
+    buildFieldTex(); applyTeamKit(); matchupScreen(diff);
+  };
+  $('muOpp').onchange = () => { OPP_T = $('muOpp').value; matchupScreen(diff); };
+  $('muRand').onclick = () => { OPP_T = null; matchupScreen(diff); };
+  $('muBack').onclick = () => startScreen();
+  $('muGo').onclick = () => {
+    if (OPP_T === STAD) { const pool = STADIUMS.filter(t => t.n !== STAD); OPP_T = pool[ri(0, pool.length - 1)].n; }
+    newGame(diff, { oppTeam: OPP_T });
+  };
+}
+// where a team ranks among all of them (top 25 shows a ranking)
+const pollRank = n => { const r = teamRate(n).ovr; const k = STADIUMS.filter(t => teamRate(t.n).ovr > r).length + 1; return k <= 25 ? k : null; };
 let fieldTex = null, logoArt = null;
 function buildFieldTex() {
   const c = document.createElement('canvas');
