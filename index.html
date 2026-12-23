@@ -1751,7 +1751,7 @@ function update(dt) {
     if (G.rtg && myOff() && !P.ret && !c.rtgMe) [ix, iy] = aiRun(c);   // Road to Glory: a teammate has it
     const m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; }
     const a = Math.min(1, dt * 10 * TRAC());
-    let cs = c.spd * CARRIER_SPEED * (aiOff() ? CPU_CARRIER : .97);   // yours runs 3% slower; theirs is quicker than your defenders (his requests)
+    let cs = c.spd * CARRIER_SPEED * (aiOff() ? CPU_CARRIER : .9);   // yours runs 10% slower (his call); theirs is quicker than your defenders (his requests)
     if (c.spinT > 0) {                           // spin move: whirl around, a little slower
       c.spinT -= dt; cs *= .82;
       c.dir = c.spinFrom + c.spinSide * (1 - Math.max(0, c.spinT) / .42) * Math.PI * 2;
@@ -6547,9 +6547,11 @@ function drawPlayer(e, col, ring, hasBall) {
   // falling: knees give, hips drop, chest goes forward until he's flat on the turf
   const fl = e.fall ? e.fall * e.fall * (3 - 2 * e.fall) : 0;
   // how hard he's running: a jog has short, low strides; a full sprint drives the knees and pumps the arms
-  const run = Math.min(1, spd < .5 ? 0 : .3 + spd / 11) * (1 - fl), ph = e.ph || 0;
-  let hipH = (.95 + Math.abs(Math.sin(ph)) * .08 * run) * (1 - fl) + .22 * fl;   // bounce with each stride
-  let lean = (.1 + .3 * run) * (1 - fl) + (e.fallBack ? -1.3 : 1.45) * fl;   // face-down, or flat on his back
+  // eased in and out so he doesn't snap between standing and sprinting
+  e.runS = (e.runS ?? 0) + (Math.min(1, spd / 7.5) - (e.runS ?? 0)) * .18;
+  const run = e.runS * (1 - fl), ph = e.ph || 0;
+  let hipH = (.95 + (.5 - .5 * Math.cos(2 * ph)) * .07 * run) * (1 - fl) + .22 * fl;   // smooth bounce, up in the air between steps
+  let lean = (.1 + .3 * run + .04 * run * Math.cos(2 * ph)) * (1 - fl) + (e.fallBack ? -1.3 : 1.45) * fl;   // face-down, or flat on his back
   if (e.stumble) lean += e.stumble * (1 - fl);                // fighting for balance in the tackle
   if (e.tackling) {                                           // tackler: low, head across the runner's body
     hipH *= 1 - .32 * (1 - fl);                              // low, driving through him like the pictures
@@ -6606,10 +6608,11 @@ function drawPlayer(e, col, ring, hasBall) {
   //   otherwise     foot is on the ground pushing back, leg nearly straight
   function leg(v, extra, near, phi) {
     const ps = Math.sin(phi), pc = Math.cos(phi);
-    const a = extra + (e.sit ? 1.5 : 0) + run * (ps > 0 ? ps * 1.25 : ps * .6);
+    const sp = v => (v + Math.sqrt(v * v + .04)) / 2;                        // a soft "only the positive part", so joints flow instead of snapping
+    const a = extra + (e.sit ? 1.5 : 0) + run * (.92 * ps + .3 * ps * Math.abs(ps));
     const TL = .47 * BLD.legS, SL = .46 * BLD.legS;   // thigh and shin length
     const ku = Math.sin(a) * TL, kh = hipH - Math.cos(a) * TL;
-    const fold = run * (.2 + 1.6 * Math.max(0, pc) + (ps > 0 ? .9 * ps : 0)) + st * 1.35 + rd * (RD ? RD.fold : 0) + (e.sit ? 1.5 : 0);
+    const fold = run * (.15 + 1.5 * sp(pc) + .85 * sp(ps)) + st * 1.35 + rd * (RD ? RD.fold : 0) + (e.sit ? 1.5 : 0);
     const b = a - fold;
     const fu = ku + Math.sin(b) * SL, fh = Math.max(.05, kh - Math.cos(b) * SL);
     const hip = P3(0, v, hipH), knee = P3(ku, v, kh), ankle = P3(fu, v, fh);
@@ -6637,7 +6640,7 @@ function drawPlayer(e, col, ring, hasBall) {
     if (carry) c = -.35;
     if (punch) c = 1.15;                       // blocking: both hands shoved out front
     // arms hang relaxed at the sides when standing; elbows bend more the faster he runs
-    let bend = carry ? 1.9 : punch ? .35 : .3 + 1.15 * run;
+    let bend = carry ? 1.9 : punch ? .35 : .35 + 1.0 * run + .3 * run * Math.sin(c);   // elbow closes on the forward swing, opens going back
     if (pose === 'down') { c = .12; bend = 0; }        // hand planted on the turf
     if (pose === 'rest') { c = .4; bend = 1.1; }       // forearm resting on the thigh
     if (pose === 'ready' && !carry) { c = .5; bend = 1.35; }   // hands up in front, ready to go
@@ -6932,7 +6935,7 @@ function drawPlayer(e, col, ring, hasBall) {
     ctx.restore();
   }
 
-  const swing = Math.sin(ph) * (.1 + 1.0 * run) * (1 - fl);     // arm pump, opposite the legs
+  const swing = Math.sin(ph - .25) * (.08 + .9 * run) * (1 - fl);   // arms trail the legs a touch, like a real runner     // arm pump, opposite the legs
   const legBack = (e.fallBack ? 1.1 : -1.45) * fl;   // legs stretch out behind (face-down) or in front (on his back)
   const tuckA = (e.tuck || 0) * 1.4;           // knees pulled up during a backflip
   // catching: hands up as the ball arrives, one hand high on a grab in traffic, both arms out on a dive
