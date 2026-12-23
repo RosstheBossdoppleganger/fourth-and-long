@@ -317,9 +317,12 @@ function newGame(diff, opts = {}) {
     opp = t[0]; oppRank = Math.random() < .6 ? ri(1, 25) : null; myRank = Math.random() < .6 ? ri(1, 25) : null;
     WX = { time: opts.time || WX.time, weather: opts.weather || WX.weather };
   }
-  rtgCam(!!(opts.rtg && RTG && RTG.pov !== false));
+  rtgCam(false);
   makePrecip();
-  OPP_CUR = opts.oppTeam ? stadByName(opts.oppTeam) : null; applyTeamKit();
+  OPP_CUR = opts.oppTeam ? stadByName(opts.oppTeam) : null;
+  const away = opts.away && OPP_CUR ? OPP_CUR : null;
+  if (away !== AWAY_AT) { AWAY_AT = away; buildFieldTex(); }
+  applyTeamKit();
   G = { diff, you: 0, cpu: 0, q: 1, clock: QLEN, los: 35, first: 45, down: 1, phase: 'call', pendingCpu: null,
         opp, oppRank, myRank, title, season, rival, stats: { passYds: 0, passTD: 0, rushYds: 0, rushTD: 0 }, stickers: 0 };
   if (opts.online) { G.off = 'host'; G.opp = NET.them; G.oppRank = G.myRank = null; G.title = ''; G.ptsSeen = 0; SWAPKIT = false; NET.gLast = null; NET.over = false; }
@@ -354,7 +357,7 @@ let WX = { time: 'day', weather: 'clear' };              // day by default (brig
 let STYLE = 'real';                                        // player look: 'real' or 'chunky' (remembered on this device)
 let CAM = 'side';                                         // camera: 'side' (sideline) or 'bird' (bird's-eye, from high above); remembered on this device
 CAM = 'bird';                                             // bird's-eye is normal again (his call); behind the play is the other choice on the menu
-try { if (localStorage.getItem('fourth-and-long-cam3') === 'behind') CAM = 'behind'; } catch (_) {}
+CAM = 'bird';
 try { STYLE = localStorage.getItem('fourth-and-long-style') || 'real'; } catch (_) {}
 let PRECIP = [];
 const TRAC = () => WX.weather === 'snow' ? .55 : WX.weather === 'rain' ? .75 : 1;   // how well cleats grip
@@ -1109,7 +1112,7 @@ function buildPlay(id) {
   const pd = playById(id);
   const L = G.los, c = MID + rnd(-2, 2), ds = G.off === "cpu" ? 1.1 / DIFF[G.diff].spd * (G.rate ? G.rate.md : 1) : DIFF[G.diff].spd * 1.05 * (G.rate ? G.rate.od : 1);   // your defense: harder = the computer's offense is quicker
   const off = [], def = [];
-  [-6, -3, 0, 3, 6].forEach((o, i) => off.push(mk('off', 'ol', L - 1.8, c + o, 5.6, { num: 70 + i, block: 'line' })));
+  [-6, -3, 0, 3, 6].forEach((o, i) => off.push(mk('off', 'ol', L - 1.8, c + o, 5.0, { num: 70 + i, block: 'line' })));
   const qp = pd.qb || [-4.5, 0], rp = pd.rb || [-7, .5];
   const qb = rate(mk('off', 'qb', L + qp[0], c + qp[1], 7.6, { num: 12 }), 'qb');
   const rb = rate(mk('off', 'rb', L + rp[0], c + rp[1], 8.8, { num: 28 }), 'rb');
@@ -1145,7 +1148,7 @@ function buildPlay(id) {
   if (pd.kind === 'pass' && !rb.route) rb.block = 'pass';
   if (pd.carrier === 'qb') rb.block = 'line';
   // defense
-  [-4.5, -1.5, 1.5, 4.5].forEach((o, i) => def.push(mk('def', 'dl', L + 2, c + o + rnd(-.3, .3), 6.6 * ds, { num: 90 + i, react: 0 })));
+  [-4.5, -1.5, 1.5, 4.5].forEach((o, i) => def.push(mk('def', 'dl', L + 2, c + o + rnd(-.3, .3), 5.9 * ds, { num: 90 + i, react: 0 })));
   [-5, 0, 5].forEach((o, i) => def.push(mk('def', 'lb', L + 5, c + o, 7.6 * ds, { num: 50 + i, homeY: c + o, react: rnd(.2, .45) })));
   def.push(mk('def', 'cb', L + 6, y1, 8.5 * ds, { num: 21, man: r1, react: rnd(.45, .7) }));
   def.push(mk('def', 'cb', L + 6, y2, 8.5 * ds, { num: 24, man: r2, react: rnd(.45, .7) }));
@@ -3939,6 +3942,7 @@ function sendIdea() {
 }
 function startScreen() {
   rtgCam(false);
+  if (AWAY_AT) { AWAY_AT = null; buildFieldTex(); applyTeamKit(); }
   const cur = (G && G.diff) || (SEASON && SEASON.diff) || 'normal';
   G = null; P = null; updateHUDIdle(); renderRail(true);
   const canContinue = SEASON && (!SEASON.done || (SEASON.year || 1) < 2);      // after year 1 there's still recruiting and year 2
@@ -3967,7 +3971,6 @@ function startScreen() {
         <button class="btn" id="season">Start a career (2 seasons)</button>
         ${canContinue ? `<button class="btn" id="cont">Continue career (year ${SEASON.year || 1}, ${SEASON.w}-${SEASON.l})</button>` : ''}
       </div>
-      <button class="btn" id="camBtn">Camera: ${CAM === 'bird' ? "Bird's-eye (from above)" : 'Behind the play'}</button>
       <button class="btn" id="stadBtn">Your team: ${escH(curStad().n)} (${escH(curStad().st)})</button>
       <button class="btn" id="team">Build your team${TEAM.pts ? ` (${TEAM.pts} point${TEAM.pts === 1 ? '' : 's'} to spend)` : ''}</button>
       <div class="seg"><button class="btn" id="designer">Play designer</button><button class="btn" id="recs">Challenges &amp; records</button></div>
@@ -4012,7 +4015,6 @@ function startScreen() {
   $('go').onclick = () => firstTime(() => matchupScreen(pick));
   $('rtgBtn').onclick = () => rtgScreen(pick);
   $("stadBtn").onclick = () => stadiumScreen(startScreen);
-  $("camBtn").onclick = () => { CAM = CAM === "bird" ? "behind" : "bird"; try { localStorage.setItem("fourth-and-long-cam3", CAM); } catch (_) {} startScreen(); };
   $('season').onclick = () => firstTime(() => { newSeason(pick); showSeasonHub(); });
   $('howto').onclick = () => howToPlay(startScreen);
   if ($('keysBtn')) $('keysBtn').onclick = () => controlsScreen(startScreen);
@@ -4463,11 +4465,13 @@ const RTG_KEY = { qb: 'qb', rb: 'rb', wr: 'r1' };
 const rtgOvr = r => r && r.attrs ? Math.round(Object.values(r.attrs).reduce((a, b) => a + b, 0) / Object.keys(r.attrs).length) : 60;
 const upCost = v => 2 + Math.floor(Math.max(0, v - 60) / 10);          // better players need more points for each step
 const SCHED_N = 12;
+const isHome = (g, i) => g.home ?? (i % 2 === 0);      // older saved schedules had no home/away: alternate them
 function realSchedule(team) {
   const me = stadByName(team), shuffle = a => { for (let i = a.length - 1; i > 0; i--) { const j = ri(0, i); [a[i], a[j]] = [a[j], a[i]]; } return a; };
   const conf = me.conf === 'Independents' ? [] : shuffle(STADIUMS.filter(t => t.conf === me.conf && t.n !== team).map(t => t.n)).slice(0, 9);
   const non = shuffle(STADIUMS.filter(t => t.conf !== me.conf && t.n !== team).map(t => t.n)).slice(0, SCHED_N - conf.length);
-  return non.slice(0, Math.min(non.length, 3)).concat(conf, non.slice(3)).slice(0, SCHED_N).map(n => ({ opp: n }));   // non-conference games first, like a real season
+  const h = Math.random() < .5;                               // half the games at home, half on the road
+  return non.slice(0, Math.min(non.length, 3)).concat(conf, non.slice(3)).slice(0, SCHED_N).map((n, i) => ({ opp: n, home: (i % 2 === 0) !== h }));   // non-conference games first, like a real season
 }
 const teamOpts = (sel, skip) => [...new Set(STADIUMS.map(t => t.conf))].map(g => `<optgroup label="${escH(g)}">` +
   STADIUMS.filter(t => t.conf === g && t.n !== skip).map(t => `<option value="${escH(t.n)}"${t.n === sel ? ' selected' : ''}>${escH(t.n)} (${teamRate(t.n).ovr})</option>`).join('') + '</optgroup>').join('');
@@ -4509,12 +4513,13 @@ function schedScreen(diff, car, isNew) {
       <p class="eyebrow">Road to Glory · ${escH(car.team)} · Year ${car.year}</p>
       <h2 id="cardH">Your schedule</h2>
       <p class="muted">Filled in from your real conference (${escH(stadByName(car.team).conf)}) with non-conference games first. Change any game you haven't played yet.</p>
-      <div style="max-height:46vh;overflow:auto">${car.sched.map((g, i) => g.res ? `<p>Week ${i + 1}: ${escH(g.opp)} · <b>${g.res}</b></p>` :
-        `<label class="lkh" for="sw${i}">Week ${i + 1}</label><select id="sw${i}" data-sw="${i}" ${INP}>${teamOpts(g.opp, car.team)}</select>`).join('')}</div>
+      <div style="max-height:46vh;overflow:auto">${car.sched.map((g, i) => g.res ? `<p>Week ${i + 1}: ${isHome(g, i) ? 'vs' : 'at'} ${escH(g.opp)} · <b>${g.res}</b></p>` :
+        `<div style="display:flex;align-items:center;justify-content:space-between"><label class="lkh" for="sw${i}">Week ${i + 1}</label><button class="btn" data-ha="${i}" style="padding:2px 10px">${isHome(g, i) ? 'Home game' : 'Away game'}</button></div><select id="sw${i}" data-sw="${i}" ${INP}>${teamOpts(g.opp, car.team)}</select>`).join('')}</div>
       <div class="seg"><button class="btn" id="schedRoll">Make a new real schedule</button></div>
       <button class="primary" id="schedGo">${isNew ? 'Start my career' : 'Save schedule'}</button>
     </div>`);
   ov.querySelectorAll('[data-sw]').forEach(s => s.onchange = () => { car.sched[+s.dataset.sw].opp = s.value; });
+  ov.querySelectorAll('[data-ha]').forEach(b => b.onclick = () => { const i = +b.dataset.ha, g = car.sched[i]; g.home = !isHome(g, i); b.textContent = g.home ? 'Home game' : 'Away game'; });
   $('schedRoll').onclick = () => { const played = car.sched.filter(g => g.res); car.sched = played.concat(realSchedule(car.team).slice(played.length)); schedScreen(diff, car, isNew); };
   $('schedGo').onclick = () => { RTG = car; saveRTG(); rtgHub(diff); };
 }
@@ -4535,22 +4540,20 @@ function rtgHub(diff) {
       <p class="muted">Earn points by playing well: yards, touchdowns and wins. Each step costs more as you get better.</p>
       ${attrRows}
       <p class="lkh" style="margin-top:10px">Schedule</p>
-      <div style="max-height:26vh;overflow:auto;border:1px solid #9aa3ad;border-radius:8px;padding:4px 8px">${r.sched.map((x, i) => `<div style="display:flex;justify-content:space-between;${i === wk ? 'font-weight:800' : ''}"><span>Week ${i + 1}: ${escH(x.opp)} (${teamRate(x.opp).ovr})</span><span>${x.res || (i === wk ? 'Next' : '')}</span></div>`).join('')}</div>
+      <div style="max-height:26vh;overflow:auto;border:1px solid #9aa3ad;border-radius:8px;padding:4px 8px">${r.sched.map((x, i) => `<div style="display:flex;justify-content:space-between;${i === wk ? 'font-weight:800' : ''}"><span>Week ${i + 1}: ${isHome(x, i) ? 'vs' : 'at'} ${escH(x.opp)} (${teamRate(x.opp).ovr})</span><span>${x.res || (i === wk ? 'Next' : '')}</span></div>`).join('')}</div>
       <p class="stats">Career: ${r.games} games, ${r.yds} yards, ${r.td} TD${r.pos === 'qb' ? '' : `, ${r.rec} catches`}</p>
       ${seasonOver ? (r.year >= r.years ? `<button class="primary" id="rtgEnd">Finish my career</button>` : `<button class="primary" id="rtgYear">Start year ${r.year + 1}</button>`)
-        : `<button class="primary" id="rtgPlay">Play week ${wk + 1} vs ${escH(g.opp)}</button>`}
-      <button class="btn" id="rtgPov" aria-pressed="${r.pov !== false}">Camera: ${r.pov !== false ? 'Player view (right behind you)' : 'Normal'}</button>
+        : `<button class="primary" id="rtgPlay">Play week ${wk + 1} ${isHome(g, wk) ? 'vs' : 'at'} ${escH(g.opp)}</button>`}
       <div class="seg"><button class="btn" id="rtgSched">Change schedule</button><button class="btn" id="rtgBack">Main menu</button><button class="btn" id="rtgReset">Start over</button></div>
     </div>`);
   ov.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const k = b.dataset.up, c = upCost(r.attrs[k]); if (r.pts < c) return; r.pts -= c; r.attrs[k] = Math.min(99, r.attrs[k] + 1); saveRTG(); rtgHub(diff); });
   $('rtgBack').onclick = () => startScreen();
   $('rtgSched').onclick = () => schedScreen(diff, r, false);
-  $('rtgPov').onclick = () => { r.pov = r.pov === false; saveRTG(); rtgHub(diff); };
   $('rtgReset').onclick = e => { const b = e.currentTarget; if (b.dataset.sure) { RTG = null; saveRTG(); rtgScreen(diff); } else { b.dataset.sure = '1'; b.textContent = 'Tap again to erase this career'; } };
   if ($('rtgPlay')) $('rtgPlay').onclick = () => {
     STAD = r.team; try { localStorage.setItem('fourth-and-long-stadium', STAD); } catch (_) {}
     buildFieldTex(); applyTeamKit();
-    newGame(diff || 'normal', { rtg: true, oppTeam: g.opp });
+    newGame(diff || 'normal', { rtg: true, oppTeam: g.opp, away: !isHome(g, wk) });
   };
   if ($('rtgYear')) $('rtgYear').onclick = () => {
     r.seasons.push({ year: r.year, w: sw, l: sl, ovr }); r.year++; r.week = 0; r.sched = realSchedule(r.team); saveRTG(); schedScreen(diff, r, false);
@@ -5592,9 +5595,12 @@ const STADIUMS = (() => {
 let STAD = 'Texas';
 try { const s = localStorage.getItem('fourth-and-long-stadium'); if (s && STADIUMS.some(t => t.n === s)) STAD = s; } catch (_) {}
 const curStad = () => STADIUMS.find(t => t.n === STAD) || STADIUMS[0];
+var AWAY_AT = null;                                        // on a road game: the home team whose field you play on
+const fieldStad = () => AWAY_AT || curStad();
+const visStad = () => AWAY_AT ? curStad() : OPP_CUR;       // whose fans sit in the visitors' corner
 const TURF = { green: ['#45963e', '#4a9e42', '#3a7f36'], blue: ['#1f56c4', '#2560cf', '#1a49a8'], gray: ['#7f8589', '#888e92', '#6f7579'], teal: ['#0e8487', '#12908f', '#0b7072'] };
 function applyStad() {
-  const t = curStad(), tf = TURF[t.fx] || TURF.green;
+  const t = fieldStad(), tf = TURF[t.fx] || TURF.green;
   Object.assign(FIELD, { blue: t.c1, red: t.c2, turfA: tf[0], turfB: tf[1], apron: tf[2], track: '#2c3036' });
 }
 const escH = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
@@ -5827,7 +5833,7 @@ const KIT_DEF = { home: { j: 'c1', h: 'u', p: 'u' }, away: { j: 'w', h: 'u', p: 
 const kitChoice = (n, role) => ({ ...KIT_DEF[role], ...(KITS[n + '|' + role] || {}) });
 function kitCols(t, ch) {
   const [uh, up] = HELMETS[t.n] || [t.c1, '#ffffff'];
-  const pick = (v, usual) => v === 'c1' ? t.c1 : v === 'c2' ? t.c2 : v === 'w' ? '#f5f6f8' : usual;
+  const pick = (v, usual) => v === 'c1' ? t.c1 : v === 'c2' ? t.c2 : v === 'w' ? '#f5f6f8' : v === 'b' ? '#151515' : usual;
   return { J: pick(ch.j, t.c1), H: pick(ch.h, uh), Pn: pick(ch.p, up) };
 }
 function makeKit(t, ch) {
@@ -5841,8 +5847,8 @@ function makeKit(t, ch) {
     mask: lightCol(H) ? (lightCol(t.c1) ? '#888888' : t.c1) : '#d8d8d8', hstripe: school.find(c => colDist(c, H) > 90) || '#111111', hstripe2: null,
     band: trim, band2: '#ffffff', cleat: lightCol(J) ? '#151515' : '#f2f2f2', decal: school.find(c => colDist(c, H) > 90) || '#111111', decalEdge: '#ffffff' };
 }
-const teamKit = () => makeKit(curStad(), kitChoice(curStad().n, 'home'));
-const oppKit = t => makeKit(t, kitChoice(t.n, 'away'));
+const teamKit = () => makeKit(curStad(), kitChoice(curStad().n, AWAY_AT ? 'away' : 'home'));
+const oppKit = t => makeKit(t, kitChoice(t.n, AWAY_AT ? 'home' : 'away'));
 // a little uniform picture for the menus
 function uniSvg(t, role) {
   const k = makeKit(t, kitChoice(t.n, role));
@@ -5855,11 +5861,11 @@ function uniSvg(t, role) {
 function uniRows(t, role) {
   const ch = kitChoice(t.n, role), [uh, up] = HELMETS[t.n] || [t.c1, '#ffffff'];
   const row = (part, lab, usual) => {
-    const opts = [['c1', t.c1], ['c2', t.c2], ['w', '#f5f6f8']];
+    const opts = [['c1', t.c1], ['c2', t.c2], ['w', '#f5f6f8'], ['b', '#151515']];
     if (usual && !opts.some(o => colDist(o[1], usual) < 30)) opts.unshift(['u', usual]);
     const cur = ch[part] === 'u' ? (opts.find(o => o[0] === 'u') ? 'u' : (opts.find(o => colDist(o[1], usual) < 30) || opts[0])[0]) : ch[part];
     return `<div style="display:flex;align-items:center;gap:6px;margin:3px 0"><span style="width:56px">${lab}</span>` + opts.map(([v, c]) =>
-      `<button class="btn" data-kit="${role}|${part}|${v}" aria-pressed="${v === cur}" aria-label="${lab}: ${v === 'w' ? 'white' : 'school color'}" style="width:34px;height:28px;padding:0;background:${c};${v === cur ? 'outline:3px solid #f5c400;outline-offset:1px' : ''}"></button>`).join('') + '</div>';
+      `<button class="btn" data-kit="${role}|${part}|${v}" aria-pressed="${v === cur}" aria-label="${lab}: ${v === 'w' ? 'white' : v === 'b' ? 'black' : 'school color'}" style="width:34px;height:28px;padding:0;background:${c};${v === cur ? 'outline:3px solid #f5c400;outline-offset:1px' : ''}"></button>`).join('') + '</div>';
   };
   return `<div style="display:flex;align-items:center;gap:10px;margin-top:6px">${uniSvg(t, role)}<div>${row('j', 'Jersey', null)}${row('h', 'Helmet', uh)}${row('p', 'Pants', up)}</div></div>`;
 }
@@ -5893,7 +5899,7 @@ function drawGroundBehind() {
 }
 let crowdPat = null, crowdKey = '';
 function crowdPattern() {
-  const t = curStad(), key = t.n + WX.time;
+  const t = fieldStad(), key = t.n + WX.time;
   if (crowdPat && crowdKey === key) return crowdPat;
   // a block of seats full of fans: heads, hair, shirts mostly in the school's colors, some with their arms up
   const c = document.createElement('canvas'); c.width = 160; c.height = 132; const g = c.getContext('2d');
@@ -5924,7 +5930,7 @@ function quad(a, b, c, d, fill, sc) {
   ctx.fillStyle = fill; ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.lineTo(c.sx, c.sy); ctx.lineTo(d.sx, d.sy); ctx.closePath(); ctx.fill();
 }
 function drawStadiumBehind() {
-  const t = curStad(), day = WX.time === 'day', HZ2 = bHZ();
+  const t = fieldStad(), day = WX.time === 'day', HZ2 = bHZ();
   ctx.fillStyle = FIELD.apron; ctx.fillRect(0, HZ2, W, H - HZ2);
   const pat = crowdPattern(), near = camX - BK + 1.2, FAR = 150, Y0 = TY0 - 1, Y1 = TY1 + 1, OUT = 30, UP = 26;
   // the far end: a big bowl of fans behind the end zone, the school's color across the top
@@ -5990,7 +5996,7 @@ let fieldTex = null, logoArt = null;
 function buildFieldTex() {
   const c = document.createElement('canvas');
   c.width = Math.round((TX1 - TX0) * TR); c.height = Math.round((TY1 - TY0) * TR);
-  applyStad(); const ST = curStad();
+  applyStad(); const ST = fieldStad();
   const g = c.getContext('2d');
   const tx = x => (x - TX0) * TR, ty = y => (y - TY0) * TR;
   const rect = (x0, y0, x1, y1, col) => { g.fillStyle = col; g.fillRect(tx(x0), ty(y0), (x1 - x0) * TR, (y1 - y0) * TR); };
@@ -6203,7 +6209,7 @@ function drawField() {
     const q = proj(BX0 + 1 + p.x * (BX1 - BX0 - 2), -10 - row - .6, .5 + row * .7 + .45 + jump);
     if (q.sx < -4 || q.sx > W + 4) continue;
     // fans wear the school's colors (mostly the main one); the far corner is the visitors' section in their colors
-    const vis = OPP_CUR && p.x > .86, c1 = vis ? OPP_CUR.c1 : FIELD.blue, c2 = vis ? OPP_CUR.c2 : FIELD.red;
+    const VS = visStad(), vis = VS && p.x > .86, c1 = vis ? VS.c1 : FIELD.blue, c2 = vis ? VS.c2 : FIELD.red;
     const shirt = student ? (row % 2 ? c1 : (colDist(c1, c2) > 60 ? c2 : '#f2f2f2'))      // students stripe the section
       : p.c < .4 ? c1 : p.c < .55 ? c2 : p.c < .63 ? '#e8e8e8' : '#3a3d44';
     drawSpectator(q, shirt, SKIN[Math.floor(p.r * 97) % SKIN.length], HAIRS[Math.floor(p.x * 89) % HAIRS.length],
@@ -6213,7 +6219,7 @@ function drawField() {
   // rivalry week: students hold up signs over their heads
   for (const s of signs) {
     const k = s.q.k, w = 2.3 * k, h = .95 * k, x = s.q.sx + Math.sin(s.ph) * .15 * k, y = s.q.sy - 1.25 * k;
-    const ST2 = curStad(), SIGNS2 = [`GO ${ST2.m.toUpperCase()}`, `${ST2.ab}!`, 'OUR HOUSE', 'DEFENSE!', OPP_CUR ? `BEAT ${OPP_CUR.ab}` : 'TOUCHDOWN!', 'LOUD HOUSE'];
+    const ST2 = fieldStad(), VS2 = visStad(), SIGNS2 = [`GO ${ST2.m.toUpperCase()}`, `${ST2.ab}!`, 'OUR HOUSE', 'DEFENSE!', VS2 ? `BEAT ${VS2.ab}` : 'TOUCHDOWN!', 'LOUD HOUSE'];
     const txt = SIGNS2[s.i % SIGNS2.length];
     ctx.fillStyle = s.i % 3 === 0 ? FIELD.red : '#ffffff'; ctx.fillRect(x - w / 2, y - h / 2, w, h);
     ctx.strokeStyle = s.i % 3 === 0 ? '#ffffff' : FIELD.blue; ctx.lineWidth = Math.max(1, .08 * k); ctx.strokeRect(x - w / 2, y - h / 2, w, h);
@@ -6230,11 +6236,11 @@ function drawField() {
     ctx.beginPath(); seg(l + 2, y, l + 2, y); ctx.stroke();
     for (const x of [l + 2, r - 2]) { const a = proj(x, y), b = proj(x, y, 6); ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke(); }
     const tl = proj(l, y, 11), br = proj(r, y, 6), k = tl.k;
-    ctx.fillStyle = shade(curStad().c1, -.35); ctx.fillRect(tl.sx, tl.sy, br.sx - tl.sx, br.sy - tl.sy);
+    ctx.fillStyle = shade(fieldStad().c1, -.35); ctx.fillRect(tl.sx, tl.sy, br.sx - tl.sx, br.sy - tl.sy);
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1, .15 * k); ctx.strokeRect(tl.sx, tl.sy, br.sx - tl.sx, br.sy - tl.sy);
     ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const cx = (tl.sx + br.sx) / 2;
-    ctx.font = `800 ${1.1 * k}px ${FONT}`; ctx.fillText(curStad().st.toUpperCase(), cx, tl.sy + 1 * k, (br.sx - tl.sx) * .94);
+    ctx.font = `800 ${1.1 * k}px ${FONT}`; ctx.fillText(fieldStad().st.toUpperCase(), cx, tl.sy + 1 * k, (br.sx - tl.sx) * .94);
     if (G) {
       ctx.font = `800 ${.9 * k}px ${FONT}`;
       ctx.fillText('HOME', cx - 3.4 * k, tl.sy + 2.3 * k); ctx.fillText('GUEST', cx + 3.4 * k, tl.sy + 2.3 * k);
