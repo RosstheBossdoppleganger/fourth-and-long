@@ -6362,7 +6362,7 @@ function buildFieldTex() {
   for (let x = 20; x <= 100; x += 10) { const n = x - 10 <= 50 ? x - 10 : 110 - x; num(n, x, FW - 9, false); num(n, x, 9, true); }
   // midfield circle and the Bullard B
   {                                                         // midfield: the school's letters in its colors
-    if (!drawMidPhoto(g, ST, tx(60), ty(MID), 10.5 * TR)) drawEmblem(g, ST, tx(60), ty(MID), 22 * TR, true);   // a real photo of the school's animal (or the drawn emblem)
+    drawEmblem(g, ST, tx(60), ty(MID), 22 * TR);   // the same logo the scoreboard shows
   }
   // turf detail: worn, lighter patches where the most football gets played (between the hashes, mid-field)
   for (const [xc, yc, rx, ry, a] of [[60, MID, 30, 7, .07], [35, MID, 10, 5, .05], [85, MID, 10, 5, .05], [60, MID, 45, 11, .035]]) {
