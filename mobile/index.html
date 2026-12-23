@@ -2051,7 +2051,7 @@ function blocker(b, guard, dt) {
     if (dist(b, best) < 1.9) {
       b.eng = best; best.eng = b; best.engStart = p.t; best.fight = 0;
       const hold = b.role === 'ol' ? 1.25 : b.role === 'wr' ? 1.15 : 1;   // linemen hold blocks longest, receivers close behind
-      best.engEnd = p.t + rnd(1, 2.8) * (G.off === 'cpu' ? 1 : .65) * hold / (G.off === 'cpu' ? 1 / DIFF[G.diff].shed : DIFF[G.diff].shed);
+      best.engEnd = p.t + rnd(1, 2.8) * (G.off === 'cpu' ? 1 : .4) * hold / (G.off === 'cpu' ? 1 / DIFF[G.diff].shed : DIFF[G.diff].shed);
       best.pancake = open && Math.random() < (b.role === 'ol' ? .12 : .06);
     }
   } else {
