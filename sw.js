@@ -1,7 +1,7 @@
 // Fourth & Long: keeps a copy of the game on the phone so it opens with no signal.
 // The page itself is fetched fresh when there's internet (so updates show up right away),
 // and the saved copy is used when there isn't.
-const CACHE = 'fourth-and-long-v50';
+const CACHE = 'fourth-and-long-v51';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
@@ -18,11 +18,11 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === location.origin) {
-    // network first, with a 4-second limit on a weak signal, then the saved copy
+    // network first, with a 10-second limit on a weak signal, then the saved copy
     e.respondWith(new Promise(resolve => {
       let done = false;
       const fallback = () => caches.match(req).then(m => m || caches.match('index.html')).then(m => { if (!done && m) { done = true; resolve(m); } });
-      const timer = setTimeout(fallback, 4000);
+      const timer = setTimeout(fallback, 10000);
       fetch(req).then(res => { clearTimeout(timer); save(req, res); if (!done) { done = true; resolve(res); } })
         .catch(() => { clearTimeout(timer); fallback().then(() => { if (!done) { done = true; resolve(Response.error()); } }); });
     }));

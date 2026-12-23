@@ -1635,8 +1635,8 @@ function drawFGKick() {
     for (let i = 1; i <= 14; i++) { const u = i / 14, z = 4.2 + (ZP - 4.2) * u, q = S(.15 + aimNow * f.spread * u, z, .25 + Math.sin(Math.PI * u * .8) * (4 + f.d * .14) + u * 2.5); ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(1.5, q.s * .12), 0, 7); ctx.fill(); }
   }
   const powNow = f.stage === 'pow' ? .5 - .5 * Math.cos(t * f.powSpd) : f.stage === 'fly' ? f.pow : 0;
-  if (f.stage !== 'fly' || t < .6) {                                  // power: a curved meter beside the kicker, green to red, the tick is what this kick needs
-    const kp = S(-.9, 2.6), R = clamp(kp.s * 1.2, 34, 90), cx = kp.x + R * 1.25, cy = kp.y - R * .15, A0 = Math.PI * 1.1, A1 = Math.PI * 1.9;
+  if (f.stage !== 'fly' || t < .6) {                                  // power: a curved meter centered at the bottom of the screen, green to red, the tick is what this kick needs
+    const kp = S(-.9, 2.6), R = clamp(kp.s * 1.2, 34, 90), cx = W / 2, cy = H - 14, A0 = Math.PI * 1.1, A1 = Math.PI * 1.9;
     const ag = ctx.createLinearGradient(cx - R, 0, cx + R, 0); ag.addColorStop(0, '#2ecc71'); ag.addColorStop(.55, '#f1c40f'); ag.addColorStop(1, '#e74c3c');
     ctx.lineCap = 'butt'; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = R * .32; ctx.beginPath(); ctx.arc(cx, cy, R, A0, A1); ctx.stroke();
     ctx.strokeStyle = ag; ctx.lineWidth = R * .22; ctx.beginPath(); ctx.arc(cx, cy, R, A0, A1); ctx.stroke();
