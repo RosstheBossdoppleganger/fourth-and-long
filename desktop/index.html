@@ -336,7 +336,7 @@ function newGame(diff, opts = {}) {
   }
   rtgCam(false);
   makePrecip();
-  OPP_CUR = opts.oppTeam ? stadByName(opts.oppTeam) : null;
+  OPP_CUR = stadByName(opts.oppTeam || opp) || null;   // college opponents get their own colors and logo
   const away = opts.away && OPP_CUR ? OPP_CUR : null;
   if (away !== AWAY_AT) { AWAY_AT = away; buildFieldTex(); }
   applyTeamKit();
@@ -720,7 +720,7 @@ const CHALLENGES = [
   { id: 'juke', name: 'Ankle breaker', desc: 'Make 5 defenders miss with jukes in one game.', pts: 3, test: c => (G.missed || 0) >= 5 },
   { id: 'mine', name: 'Drew it up', desc: 'Score a touchdown on a play you designed.', pts: 3, test: c => !!G.myPlayTD },
   { id: 'allpro', name: 'All-Pro', desc: 'Win a game on All-Pro.', pts: 5, test: c => c.won && G.diff === 'hard' },
-  { id: 'bell', name: 'Ring the Bell', desc: 'Beat Lone Oak in the rivalry game.', pts: 5, test: c => c.won && !!G.rival },
+  { id: 'bell', name: 'Ring the Bell', desc: 'Beat Oklahoma in the rivalry game.', pts: 5, test: c => c.won && !!G.rival },
   { id: 'unbeaten', name: 'Unbeaten', desc: 'Finish a career season without a loss.', pts: 8, test: c => !!c.season && c.season.done && c.season.l === 0 },
   { id: 'champ', name: 'National champions', desc: 'Win the National Championship.', pts: 8, test: c => c.won && !!c.gm && c.gm.title === 'National Championship' }
 ];
@@ -3608,14 +3608,14 @@ function drawFlagScene(F) {
 }
 
 /* ---------- season mode ---------- */
-// the regular season, in his order (real East Texas schools; nicknames are the schools' own)
-const TEAMS = [['Pine Tree', 'Pirates'], ['Mabank', 'Panthers'], ['Caddo Mills', 'Foxes'], ['Ford', 'Panthers'], ['Kilgore', 'Bulldogs'],
-  ['Palestine', 'Wildcats'], ['Lindale', 'Eagles'], ['Chapel Hill', 'Bulldogs'], ['Henderson', 'Lions'], ['Jacksonville', 'Indians']];
-const RIVAL = ['Lone Oak', 'Wildcats'], TROPHY = 'the Piney Woods Bell', AWARD = 'Golden Helmet';
-const RIVAL_SIGNS = ['BEAT LONE OAK', 'RING THE BELL', 'BELL STAYS HOME', 'GO PANTHERS', 'TAME THE CATS', 'OUR HOUSE'];
+// the regular season: top college programs, the kind that can hang with Texas
+const TEAMS = [['Georgia', 'Bulldogs'], ['Ohio State', 'Buckeyes'], ['Alabama', 'Crimson Tide'], ['Michigan', 'Wolverines'], ['Oregon', 'Ducks'],
+  ['LSU', 'Tigers'], ['Penn State', 'Nittany Lions'], ['Notre Dame', 'Fighting Irish'], ['Clemson', 'Tigers'], ['Texas A&M', 'Aggies']];
+const RIVAL = ['Oklahoma', 'Sooners'], TROPHY = 'the Piney Woods Bell', AWARD = 'Golden Helmet';
+const RIVAL_SIGNS = ['BEAT OKLAHOMA', 'RING THE BELL', 'BELL STAYS HOME', 'GO PANTHERS', 'SINK THE SOONERS', 'OUR HOUSE'];
 /* The Piney Woods Bell: a bronze bell on a wooden frame on the near end of the sideline.
    It's out for the rivalry game, and at every home game while Bullard holds it. It swings and rings on scores. */
-const bellOut = () => !!G && (!G.season || G.rival || !!(SEASON && SEASON.bell));   // out for every game unless Lone Oak has it
+const bellOut = () => !!G && (!G.season || G.rival || !!(SEASON && SEASON.bell));   // out for every game unless Oklahoma has it
 /* Bell sound: a struck bronze bell, synthesized (a few out-of-tune partials that ring and fade). */
 let AC = null, SOUND = true;
 try { SOUND = localStorage.getItem('fourth-and-long-sound') !== 'off'; } catch (_) {}
