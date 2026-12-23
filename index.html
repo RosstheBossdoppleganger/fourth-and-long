@@ -1855,7 +1855,7 @@ function update(dt) {
     const m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; }
     const a = Math.min(1, dt * 10 * TRAC());
     c.carryT = (c.carryT || 0) + dt;
-    const tired = aiOff() ? 1 : .82 - clamp((c.carryT - .6) * .07, 0, .18);   // yours starts at full speed like everyone, then tires on a long run so they can catch you (like real life)
+    const tired = aiOff() ? 1 : .82 - clamp((c.carryT - .6) * .07, 0, .21);   // yours starts at full speed like everyone, then tires on a long run so they can catch you (like real life)
     let cs = aiOff() ? c.spd * CARRIER_SPEED * CPU_CARRIER : c.spd * tired;   // (his call); theirs is quicker than your defenders (his requests)
     if (c.spinT > 0) {                           // spin move: whirl around, a little slower
       c.spinT -= dt; cs *= .82;
@@ -2167,7 +2167,7 @@ function defender(d, c, dt, D) {
       const dd = dist(d, c), lead = Math.min(.8, dd / d.spd * .6);
       tx = c.x + c.vx * lead; ty = c.y + c.vy * lead;
       // chasing YOUR runner: their defenders are a step faster than him (his request)
-      if (G.off !== 'cpu') spd = Math.min(spd, c.spd * .79);   // a hair slower than your fresh runner: they catch you once you tire
+      if (G.off !== 'cpu') spd = Math.min(spd, c.spd * .87);   // a bit quicker than your fresh runner: in between too hard and too easy
       else if (c !== p.qb || !canThrow()) spd = Math.min(spd, c.spd * CARRIER_SPEED * CPU_CARRIER * .94);   // their runner outruns your defenders too
     } else if (d.zone) {
       // zone: guard an area; drift toward the receiver who comes into it
