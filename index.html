@@ -317,6 +317,7 @@ function newGame(diff, opts = {}) {
     opp = t[0]; oppRank = Math.random() < .6 ? ri(1, 25) : null; myRank = Math.random() < .6 ? ri(1, 25) : null;
     WX = { time: opts.time || WX.time, weather: opts.weather || WX.weather };
   }
+  rtgCam(!!(opts.rtg && RTG && RTG.pov !== false));
   makePrecip();
   OPP_CUR = opts.oppTeam ? stadByName(opts.oppTeam) : null; applyTeamKit();
   G = { diff, you: 0, cpu: 0, q: 1, clock: QLEN, los: 35, first: 45, down: 1, phase: 'call', pendingCpu: null,
@@ -2327,6 +2328,12 @@ function finish(text, time, cpuStart, long) {
 }
 
 const intM = () => G && G.rate ? Math.pow(G.off === 'cpu' ? G.rate.md : G.rate.od, 2) : 1;   // a better defense jumps more throws
+function callForBall() {
+  const me = rtgMe();
+  if (!P || !me || !me.route || P.callBall != null || !canThrow()) return;
+  P.callBall = P.t; say(pick([`${callName(me)} is waving for it!`, `"I'm open!" ${callName(me)} calls for the ball.`, `${callName(me)} wants it!`]), 1.8);
+  renderRail(true);
+}
 function cpuDrive(s, note) {
   if (NET.on || G.vsLive) return netTurnover(s, note);   // online, or playing defense: the other team's drive is played live
   G.phase = 'cpu'; G.pendingCpu = null;
@@ -3931,6 +3938,7 @@ function sendIdea() {
     .catch(() => { msg.textContent = "Couldn't send it. Check your internet and try again."; });
 }
 function startScreen() {
+  rtgCam(false);
   const cur = (G && G.diff) || (SEASON && SEASON.diff) || 'normal';
   G = null; P = null; updateHUDIdle(); renderRail(true);
   const canContinue = SEASON && (!SEASON.done || (SEASON.year || 1) < 2);      // after year 1 there's still recruiting and year 2
@@ -4073,6 +4081,10 @@ function renderRail(force) {
       $('book').scrollIntoView({ behavior: reduce ? 'auto' : 'smooth', block: 'start' });
     };
     rail.querySelectorAll('[data-call]').forEach(b => b.onclick = () => callPlay(b.dataset.call));
+  } else if (G.phase === 'live' && canThrow() && G.rtg && G.rtg !== 'qb') {   // Road to Glory receiver or back: call for it
+    const me = rtgMe();
+    rail.innerHTML = me && me.route ? `<button class="call" id="callBall"><span class="k">1</span><b>Call for the ball</b><small>${P.callBall != null ? 'He heard you!' : 'Wave for it when you get open'}</small></button>` : '<p class="status">Block for your quarterback.</p>';
+    if ($('callBall')) $('callBall').onclick = () => callForBall();
   } else if (G.phase === 'live' && canThrow()) {
     // hold a throw button to charge: short = lob, full = bullet
     rail.innerHTML = P.recs.filter(r => r.route).map(r =>
@@ -4125,6 +4137,7 @@ addEventListener('keydown', e => {
     if (G && G.phase === 'call' && ov.hidden && LAST_HL) return startReplay(LAST_HL);
   }
   if (REPLAY) return;
+  if (G && G.rtg && G.rtg !== 'qb' && G.phase === 'live' && P && myOff() && canThrow() && k === '1' && !e.repeat) { e.preventDefault(); return callForBall(); }
   if (G && G.phase === 'call' && ov.hidden && aiOff() && !G.rtg && !G.conv && /^[1-3]$/.test(k) && !e.repeat) { e.preventDefault(); return setMyDef(MY_DEFS[+k - 1][0]); }
   if (G && G.phase === 'live' && (a || k.startsWith('arrow') || k === ' ')) e.preventDefault();
   if (G && G.phase === 'live' && ov.hidden && !e.repeat) {
@@ -4526,11 +4539,13 @@ function rtgHub(diff) {
       <p class="stats">Career: ${r.games} games, ${r.yds} yards, ${r.td} TD${r.pos === 'qb' ? '' : `, ${r.rec} catches`}</p>
       ${seasonOver ? (r.year >= r.years ? `<button class="primary" id="rtgEnd">Finish my career</button>` : `<button class="primary" id="rtgYear">Start year ${r.year + 1}</button>`)
         : `<button class="primary" id="rtgPlay">Play week ${wk + 1} vs ${escH(g.opp)}</button>`}
+      <button class="btn" id="rtgPov" aria-pressed="${r.pov !== false}">Camera: ${r.pov !== false ? 'Player view (right behind you)' : 'Normal'}</button>
       <div class="seg"><button class="btn" id="rtgSched">Change schedule</button><button class="btn" id="rtgBack">Main menu</button><button class="btn" id="rtgReset">Start over</button></div>
     </div>`);
   ov.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const k = b.dataset.up, c = upCost(r.attrs[k]); if (r.pts < c) return; r.pts -= c; r.attrs[k] = Math.min(99, r.attrs[k] + 1); saveRTG(); rtgHub(diff); });
   $('rtgBack').onclick = () => startScreen();
   $('rtgSched').onclick = () => schedScreen(diff, r, false);
+  $('rtgPov').onclick = () => { r.pov = r.pov === false; saveRTG(); rtgHub(diff); };
   $('rtgReset').onclick = e => { const b = e.currentTarget; if (b.dataset.sure) { RTG = null; saveRTG(); rtgScreen(diff); } else { b.dataset.sure = '1'; b.textContent = 'Tap again to erase this career'; } };
   if ($('rtgPlay')) $('rtgPlay').onclick = () => {
     STAD = r.team; try { localStorage.setItem('fourth-and-long-stadium', STAD); } catch (_) {}
@@ -4585,7 +4600,7 @@ function rtgFinish(won) {
   RTG.yds = (RTG.yds || 0) + st.yds; RTG.td = (RTG.td || 0) + st.td; RTG.rec = (RTG.rec || 0) + st.rec;
   if (RTG.v2) {
     // upgrade points: a little for showing up, more for a big game (about one upgrade a game, slower as you get better)
-    const gain = clamp(2 + Math.floor(st.yds / (RTG.pos === 'qb' ? 90 : 45)) + st.td + (won ? 1 : 0), 1, 7);
+    const gain = clamp(1 + Math.floor(st.yds / (RTG.pos === "qb" ? 160 : 80)) + Math.floor(st.td / 2) + (won ? 1 : 0), 1, 4);   // fewer points (his ask): 1-2 most games, 4 at most
     RTG.pts = (RTG.pts || 0) + gain; G.rtgGain = gain;
     const g = RTG.sched[RTG.week]; if (g) g.res = `${won ? 'W' : 'L'} ${G.you}-${G.cpu}`;
     RTG.week++;
@@ -4654,9 +4669,9 @@ function aiThink() {
     // a smarter quarterback: he reads where each receiver WILL be when the ball gets there, how fast the
     // nearest defenders are closing on that spot, likes throws that move the chains, and doesn't force it
     if (p.aiT == null) p.aiT = rnd(.8, 1.4) - hard * .15;
-    if (p.t < p.aiT) return;
+    if (p.t < p.aiT && p.callBall == null) return;
     const need = G.first - G.los, late = G.down >= 3;
-    let best = null, bs = -1e9, bsep = 0;
+    let best = null, bs = -1e9, bsep = 0, mine = null, mySep = 0;
     for (const r of p.recs) {
       if (!r.route) continue;
       const t = Math.hypot(r.x - c.x, r.y - c.y) / (BALL_SPEED * 1.0);
@@ -4664,10 +4679,15 @@ function aiThink() {
       let sep = 1e9;
       for (const d of p.def) { if (d.stun > 0) continue; const dd = Math.hypot(d.x - at.x, d.y - at.y) - Math.hypot(d.vx || 0, d.vy || 0) * t * .5; sep = Math.min(sep, dd); }
       let s = sep + Math.max(0, at.x - p.L) * .03;
-      if (r.rtgMe) s += 1.4;                                   // Road to Glory: he's looking for you
+      if (r.rtgMe) { s += 1.4; mine = r; mySep = sep; }         // Road to Glory: he's looking for you
       if (at.x - p.L >= need) s += late ? 1.6 : .5;            // past the sticks, extra on 3rd and 4th down
       if (sep < 1.2) s -= 3;                                    // tight coverage: don't throw into it
       if (s > bs) { bs = s; best = r; bsep = sep; }
+    }
+    // you called for it: he comes to you when you're open, or forces it after a moment
+    if (p.callBall != null && mine && p.t - p.callBall > .25 && (mySep > .9 || p.t - p.callBall > 1.1)) {
+      const far = Math.hypot(mine.x - c.x, mine.y - c.y);
+      p.callBall = null; aiDo(() => throwTo(mine.key, far < 14 ? .85 : far < 25 ? .78 : .68)); return;
     }
     const pressure = p.def.some(d => !d.eng && !(d.stun > 0) && Math.hypot(d.x - c.x, d.y - c.y) < 2.6);
     // a rusher bearing down: roll out away from him (most of the time) and keep reading on the move
@@ -5845,7 +5865,7 @@ function uniRows(t, role) {
 }
 // ---------- behind-the-play camera: up high behind the offense, looking down the field ----------
 let camY = MID;
-const BK = 15, BCH = 13;                                   // camera this far behind the focus point, this high up
+let BK = 15, BCH = 13;                                   // camera this far behind the focus point, this high up
 const bF = () => Math.max(W * .92, H * .8) * BK / FW;      // at the focus the field is about the width of the screen
 const bHZ = () => H * .64 - BCH * bF() / BK;               // the horizon
 let fieldTexR = null, fieldTexRsrc = null;
@@ -5936,6 +5956,35 @@ function drawStadiumBehind() {
     ctx.fillStyle = gl; ctx.fillRect(q.sx - 6 * q.k, q.sy - 6 * q.k, 12 * q.k, 12 * q.k);
     ctx.fillStyle = '#fffbe8'; ctx.fillRect(q.sx - 1.5 * q.k, q.sy - .5 * q.k, 3 * q.k, 1 * q.k);
   }
+}
+// Road to Glory: a TV-style score bar across the top of the field while you play
+function drawScorebug() {
+  if (!G || !G.rtg || G.phase === 'over' || G.phase === 'fgkick' || G.phase === 'halftime') return;
+  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  const me = curStad(), op = stadByName(G.opp) || { ab: 'OPP', c1: '#444444', c2: '#ffffff' };
+  const w = Math.min(W - 16, 460), h = 32, x0 = (W - w) / 2, y0 = 8, tw = w * .34;
+  ctx.fillStyle = 'rgba(10,12,16,.88)'; ctx.fillRect(x0, y0, w, h + 18);
+  const team = (t, sc, x, right) => {
+    ctx.fillStyle = t.c1; ctx.fillRect(x, y0, tw, h);
+    ctx.fillStyle = lightCol(t.c1) ? '#111' : '#fff'; ctx.textBaseline = 'middle';
+    ctx.font = `800 ${Math.round(h * .5)}px ${FONT}`; ctx.textAlign = right ? 'right' : 'left';
+    ctx.fillText(t.ab, right ? x + tw - 8 : x + 8, y0 + h / 2 + 1, tw * .55);
+    ctx.font = `800 ${Math.round(h * .72)}px ${FONT}`; ctx.textAlign = right ? 'left' : 'right';
+    ctx.fillText(String(sc), right ? x + 8 : x + tw - 8, y0 + h / 2 + 1);
+  };
+  team(me, G.you, x0, false); team(op, G.cpu, x0 + w - tw, true);
+  ctx.fillStyle = '#fff'; ctx.textAlign = 'center'; ctx.font = `800 ${Math.round(h * .46)}px ${FONT}`;
+  ctx.fillText(`${G.q > 4 ? 'OT' : 'Q' + G.q}  ${fmt(G.clock)}`, x0 + w / 2, y0 + h / 2 + 1);
+  const toGo = G.first >= 110 ? 'Goal' : Math.max(1, G.first - G.los);
+  const dd = G.conv ? 'Two-point try' : `${['1st', '2nd', '3rd', '4th'][clamp(G.down, 1, 4) - 1]} & ${toGo} · ball on ${spotName(G.los)}`;
+  ctx.font = `700 ${12}px ${FONT}`; ctx.fillStyle = '#ffd54a'; ctx.fillText(dd, x0 + w / 2, y0 + h + 9, w - 10);
+  ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+}
+// Road to Glory player view: the camera rides right behind your player
+let CAM_SAVED = null;
+function rtgCam(on) {
+  if (on) { if (CAM_SAVED == null) CAM_SAVED = CAM; CAM = 'behind'; BK = 7; BCH = 4.4; }
+  else { if (CAM_SAVED != null) CAM = CAM_SAVED; CAM_SAVED = null; BK = 15; BCH = 13; }
 }
 let fieldTex = null, logoArt = null;
 function buildFieldTex() {
@@ -6153,16 +6202,19 @@ function drawField() {
     const jump = hype * (student ? .7 : .3) * Math.abs(Math.sin(nowS * 9 + p.x * 50 + row));
     const q = proj(BX0 + 1 + p.x * (BX1 - BX0 - 2), -10 - row - .6, .5 + row * .7 + .45 + jump);
     if (q.sx < -4 || q.sx > W + 4) continue;
-    const shirt = student ? (row % 2 ? FIELD.red : '#f2f2f2')      // students stripe the section red and white
-      : p.c < .25 ? FIELD.red : p.c < .45 ? FIELD.blue : p.c < .6 ? '#e8e8e8' : '#5e5048';
+    // fans wear the school's colors (mostly the main one); the far corner is the visitors' section in their colors
+    const vis = OPP_CUR && p.x > .86, c1 = vis ? OPP_CUR.c1 : FIELD.blue, c2 = vis ? OPP_CUR.c2 : FIELD.red;
+    const shirt = student ? (row % 2 ? c1 : (colDist(c1, c2) > 60 ? c2 : '#f2f2f2'))      // students stripe the section
+      : p.c < .4 ? c1 : p.c < .55 ? c2 : p.c < .63 ? '#e8e8e8' : '#3a3d44';
     drawSpectator(q, shirt, SKIN[Math.floor(p.r * 97) % SKIN.length], HAIRS[Math.floor(p.x * 89) % HAIRS.length],
                   hype > .4 && (student || p.c < .3), nowS * 6 + p.x * 30);
-    if (G && G.rival && student && row >= 1 && p.c < .1) signs.push({ q, i: Math.floor(p.x * 997 + row * 7), ph: nowS * 3 + p.x * 20 });
+    if (G && (G.rival || OPP_CUR) && student && row >= 1 && p.c < .1) signs.push({ q, i: Math.floor(p.x * 997 + row * 7), ph: nowS * 3 + p.x * 20 });
   }
   // rivalry week: students hold up signs over their heads
   for (const s of signs) {
     const k = s.q.k, w = 2.3 * k, h = .95 * k, x = s.q.sx + Math.sin(s.ph) * .15 * k, y = s.q.sy - 1.25 * k;
-    const txt = RIVAL_SIGNS[s.i % RIVAL_SIGNS.length];
+    const ST2 = curStad(), SIGNS2 = [`GO ${ST2.m.toUpperCase()}`, `${ST2.ab}!`, 'OUR HOUSE', 'DEFENSE!', OPP_CUR ? `BEAT ${OPP_CUR.ab}` : 'TOUCHDOWN!', 'LOUD HOUSE'];
+    const txt = SIGNS2[s.i % SIGNS2.length];
     ctx.fillStyle = s.i % 3 === 0 ? FIELD.red : '#ffffff'; ctx.fillRect(x - w / 2, y - h / 2, w, h);
     ctx.strokeStyle = s.i % 3 === 0 ? '#ffffff' : FIELD.blue; ctx.lineWidth = Math.max(1, .08 * k); ctx.strokeRect(x - w / 2, y - h / 2, w, h);
     if (k > 4) {
@@ -6178,11 +6230,11 @@ function drawField() {
     ctx.beginPath(); seg(l + 2, y, l + 2, y); ctx.stroke();
     for (const x of [l + 2, r - 2]) { const a = proj(x, y), b = proj(x, y, 6); ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.stroke(); }
     const tl = proj(l, y, 11), br = proj(r, y, 6), k = tl.k;
-    ctx.fillStyle = '#0f2a6e'; ctx.fillRect(tl.sx, tl.sy, br.sx - tl.sx, br.sy - tl.sy);
+    ctx.fillStyle = shade(curStad().c1, -.35); ctx.fillRect(tl.sx, tl.sy, br.sx - tl.sx, br.sy - tl.sy);
     ctx.strokeStyle = '#ffffff'; ctx.lineWidth = Math.max(1, .15 * k); ctx.strokeRect(tl.sx, tl.sy, br.sx - tl.sx, br.sy - tl.sy);
     ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const cx = (tl.sx + br.sx) / 2;
-    ctx.font = `800 ${1.1 * k}px ${FONT}`; ctx.fillText('PANTHER STADIUM', cx, tl.sy + 1 * k);
+    ctx.font = `800 ${1.1 * k}px ${FONT}`; ctx.fillText(curStad().st.toUpperCase(), cx, tl.sy + 1 * k, (br.sx - tl.sx) * .94);
     if (G) {
       ctx.font = `800 ${.9 * k}px ${FONT}`;
       ctx.fillText('HOME', cx - 3.4 * k, tl.sy + 2.3 * k); ctx.fillText('GUEST', cx + 3.4 * k, tl.sy + 2.3 * k);
@@ -7241,20 +7293,20 @@ function frame(now) {
   }
   if (G && G.rtg && P && !P.ret && myOff() && (G.phase === 'live' || G.phase === 'call' || G.phase === 'dead')) {
     const me = rtgMe();
-    if (me) { const foc = P.ball && P.ball.rec === me ? P.ball.to : me; target = foc.x + 4; zoomT = 1.05; }
+    if (me) { const foc = P.ball && P.ball.rec === me && !CAM_SAVED ? P.ball.to : me; target = CAM_SAVED != null ? foc.x + 1.5 : foc.x + 4; zoomT = 1.05; }
   }
   camZoom += (zoomT - camZoom) * Math.min(1, dt * 2.5);
   applyZoom();
   if (G && G.flag) { target = FLAG_X; if (G.flag.plant > .2) camZoom += (1.3 - camZoom) * Math.min(1, dt * 1.5); }   // watch the flag go in
   target = clamp(target, 6, 114);
   camX += (target - camX) * Math.min(1, dt * 6);
-  if (CAM === 'behind') { const f = P && (P.carrier || (P.ball && P.ball.to) || P.qb); const ty = f ? MID + (f.y - MID) * .7 : MID; camY += (ty - camY) * Math.min(1, dt * 3); }
+  if (CAM === 'behind') { const pov = CAM_SAVED != null && G && G.rtg, f = (pov && rtgMe()) || (P && (P.carrier || (P.ball && P.ball.to) || P.qb)); const ty = f ? (pov ? f.y : MID + (f.y - MID) * .7) : MID; camY += (ty - camY) * Math.min(1, dt * (pov ? 6 : 3)); }
   // camera jolt on big hits
   camShake *= Math.exp(-dt * 7);
   const shake = camShake > .02 ? (Math.random() - .5) * camShake : 0;
   camX += shake;
   if (G && P && G.phase === 'live' && !P.over && P.carrier && !P.tackle) annRun(P.carrier);
-  if (W > 0) { draw(); drawPrecip(dt); drawAnn(dt); }
+  if (W > 0) { draw(); drawPrecip(dt); drawAnn(dt); drawScorebug(); }
   if (NET.host) netTick(now);
   renderTouch();
   camX -= shake;
