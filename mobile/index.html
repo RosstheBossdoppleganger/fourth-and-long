@@ -2017,9 +2017,9 @@ function blocker(b, guard, dt) {
     b.blocking = true;
     // stay on the ball side of the defender and drive him away from the runner
     const dx = d.x - guard.x, dy = d.y - guard.y, n = Math.hypot(dx, dy) || 1;
-    const drive = open ? 1.4 : .35;
+    const drive = open ? 1.0 : .35;
     d.x += dx / n * drive * dt; d.y += dy / n * drive * dt;
-    steer(b, d.x - dx / n * 1.65, d.y - dy / n * 1.65, b.spd + 3, dt, 14); move(b, dt);   // arm's length, not inside him
+    steer(b, d.x - dx / n * 1.65, d.y - dy / n * 1.65, b.spd * .8, dt); move(b, dt);   // arm's length, not inside him; no burst of speed while blocking
     b.dir = Math.atan2(d.y - b.y, d.x - b.x);
     return;
   }
@@ -2027,16 +2027,16 @@ function blocker(b, guard, dt) {
   let best = null, bs = 1e9;
   // go after your assigned man first; only look for someone else if he's free of reach
   const a = b.assign;
-  if (a && !a.eng && a.immune <= 0 && a.stun <= 0 && a.claimed !== p.frame && dist(b, a) < (b.role === 'wr' ? 22 : 12)) best = a;
+  if (a && !a.eng && a.immune <= 0 && a.stun <= 0 && a.claimed !== p.frame && dist(b, a) < (b.role === 'wr' ? 10 : 8)) best = a;
   if (!best) for (const d of p.def) {
     if (d.eng || d.immune > 0 || d.stun > 0 || d.claimed === p.frame) continue;
     const bd = dist(b, d);
     let ok;
     if (b.retBlock) ok = bd < 16;                // return team: pick up any coverage man coming at you
-    else if (open) ok = bd < (b.role === 'ol' ? 7 : 13) && dist(d, guard) < 20;
+    else if (open) ok = bd < (b.role === 'ol' ? 5 : 8) && dist(d, guard) < 14;
     else if (b.block === 'line') ok = (d.role === 'dl' || d.role === 'lb') && bd < (aiOff() && d === p.p2 ? 7 : 5.5);
     else if (b.block === 'pass') ok = dist(d, p.qb) < (aiOff() && d === p.p2 ? 9 : 6.5);
-    else ok = (d.role === 'cb' || d.role === 's') && bd < 9 && d.x > b.x - 2;
+    else ok = (d.role === 'cb' || d.role === 's') && bd < 6 && d.x > b.x - 2;
     if (!ok) continue;
     let score = dist(d, guard) + .7 * bd;      // biggest threat to the ball that this blocker can reach
     if (aiOff() && d === p.p2 && b.role === 'ol') score -= 6;   // the computer's line picks YOU up first when you rush
@@ -2046,13 +2046,13 @@ function blocker(b, guard, dt) {
   if (best) {
     best.claimed = p.frame;
     const dx = guard.x - best.x, dy = guard.y - best.y, n = Math.hypot(dx, dy) || 1;
-    steer(b, best.x + dx / n * 1.6, best.y + dy / n * 1.6, b.spd * (open ? 1.1 : 1), dt);
+    steer(b, best.x + dx / n * 1.6, best.y + dy / n * 1.6, b.spd * (open ? .78 : 1), dt);   // same pace as the runner, not a sprint over to someone
     move(b, dt);
     if (dist(b, best) < 1.9) {
       b.eng = best; best.eng = b; best.engStart = p.t; best.fight = 0;
       const hold = b.role === 'ol' ? 1.25 : b.role === 'wr' ? 1.15 : 1;   // linemen hold blocks longest, receivers close behind
-      best.engEnd = p.t + rnd(1, 2.8) * hold / (G.off === 'cpu' ? 1 / DIFF[G.diff].shed : DIFF[G.diff].shed);
-      best.pancake = open && Math.random() < (b.role === 'ol' ? .25 : .14);
+      best.engEnd = p.t + rnd(1, 2.8) * (G.off === 'cpu' ? 1 : .65) * hold / (G.off === 'cpu' ? 1 / DIFF[G.diff].shed : DIFF[G.diff].shed);
+      best.pancake = open && Math.random() < (b.role === 'ol' ? .12 : .06);
     }
   } else {
     if (b.block === 'pass' && !open) steer(b, p.qb.x + 1.5, p.qb.y + .5, b.spd, dt);
