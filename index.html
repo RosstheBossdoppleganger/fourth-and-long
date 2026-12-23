@@ -829,7 +829,7 @@ function lockerHtml() {
   }).join('')}</div></div>`;
   const next = UNLOCKS.filter(u => u.wins > W0).sort((a, b) => a.wins - b.wins)[0];
   return `<p class="stats">Locker room · ${W0} career win${W0 === 1 ? '' : 's'}${next ? ` · next unlock at ${next.wins}: ${next.name}` : ' · everything unlocked!'}</p>
-    ${group('Uniforms', 'uni', UNIFORMS)}${group('End zones', 'ez', ENDZONES)}${group('Touchdown celebration', 'cel', CELEBS)}`;
+    ${group('Uniforms', 'uni', UNIFORMS)}${group('Touchdown celebration', 'cel', CELEBS)}`;
 }
 /* Playbook. Routes are [yards past the line, yards across from where the player lines up]. */
 const PLAYBOOK = [
@@ -3935,6 +3935,7 @@ function startScreen() {
         <button class="btn" id="season">Start a career (2 seasons)</button>
         ${canContinue ? `<button class="btn" id="cont">Continue career (year ${SEASON.year || 1}, ${SEASON.w}-${SEASON.l})</button>` : ''}
       </div>
+      <button class="btn" id="stadBtn">Stadium: ${escH(curStad().st)} (${escH(curStad().n)})</button>
       <button class="btn" id="team">Build your team${TEAM.pts ? ` (${TEAM.pts} point${TEAM.pts === 1 ? '' : 's'} to spend)` : ''}</button>
       <div class="seg"><button class="btn" id="designer">Play designer</button><button class="btn" id="recs">Challenges &amp; records</button></div>
       <button class="btn" id="celeb">Touchdown celebration: ${celName()}</button>
@@ -3977,6 +3978,7 @@ function startScreen() {
   });
   $('go').onclick = () => firstTime(() => newGame(pick));
   $('rtgBtn').onclick = () => rtgScreen(pick);
+  $("stadBtn").onclick = () => stadiumScreen(startScreen);
   $('season').onclick = () => firstTime(() => { newSeason(pick); showSeasonHub(); });
   $('howto').onclick = () => howToPlay(startScreen);
   if ($('keysBtn')) $('keysBtn').onclick = () => controlsScreen(startScreen);
@@ -5291,10 +5293,211 @@ const SLAB = '"Alfa Slab One", Rockwell, Georgia, serif';
 /* The field is painted once, flat, into its own canvas (16 px per yard),
    then laid into the 3D view row by row so it gets true perspective. */
 const TX0 = -10, TX1 = 130, TY0 = -9, TY1 = FW + 9, TR = 16;
+// ---------- Stadiums: every FBS school's home field (school colors, end zones, turf, stadium name) ----------
+const STAD_DATA = `SEC
+Alabama|Crimson Tide|BAMA|#9e1b32|#ffffff|Bryant-Denny Stadium
+Arkansas|Razorbacks|ARK|#9d2235|#ffffff|Razorback Stadium
+Auburn|Tigers|AU|#0c2340|#e87722|Jordan-Hare Stadium
+Florida|Gators|UF|#0021a5|#fa4616|Ben Hill Griffin Stadium
+Georgia|Bulldogs|UGA|#ba0c2f|#000000|Sanford Stadium
+Kentucky|Wildcats|UK|#0033a0|#ffffff|Kroger Field
+LSU|Tigers|LSU|#461d7c|#fdd023|Tiger Stadium
+Mississippi State|Bulldogs|MSU|#660000|#ffffff|Davis Wade Stadium
+Missouri|Tigers|MIZ|#000000|#f1b82d|Faurot Field
+Oklahoma|Sooners|OU|#841617|#fdf9d8|Oklahoma Memorial Stadium
+Ole Miss|Rebels|OM|#14213d|#ce1126|Vaught-Hemingway Stadium
+South Carolina|Gamecocks|USC|#73000a|#000000|Williams-Brice Stadium
+Tennessee|Volunteers|UT|#ff8200|#ffffff|Neyland Stadium|checker
+Texas|Longhorns|TEXAS|#bf5700|#ffffff|Texas Memorial Stadium
+Texas A&M|Aggies|A&M|#500000|#ffffff|Kyle Field
+Vanderbilt|Commodores|VU|#000000|#cfae70|FirstBank Stadium
+Big Ten
+Illinois|Fighting Illini|ILL|#13294b|#e84a27|Memorial Stadium
+Indiana|Hoosiers|IU|#990000|#ffffff|Memorial Stadium
+Iowa|Hawkeyes|IOWA|#000000|#ffcd00|Kinnick Stadium
+Maryland|Terrapins|UMD|#e03a3e|#ffd520|SECU Stadium
+Michigan|Wolverines|M|#00274c|#ffcb05|Michigan Stadium
+Michigan State|Spartans|MSU|#18453b|#ffffff|Spartan Stadium
+Minnesota|Golden Gophers|MINN|#7a0019|#ffcc33|Huntington Bank Stadium
+Nebraska|Cornhuskers|N|#e41c38|#ffffff|Memorial Stadium
+Northwestern|Wildcats|NU|#4e2a84|#ffffff|Ryan Field
+Ohio State|Buckeyes|OSU|#bb0000|#666666|Ohio Stadium
+Oregon|Ducks|O|#154733|#fee123|Autzen Stadium
+Penn State|Nittany Lions|PSU|#041e42|#ffffff|Beaver Stadium
+Purdue|Boilermakers|P|#000000|#cfb991|Ross-Ade Stadium
+Rutgers|Scarlet Knights|RU|#cc0033|#000000|SHI Stadium
+UCLA|Bruins|UCLA|#2d68c4|#f2a900|Rose Bowl
+USC|Trojans|SC|#990000|#ffc72c|Los Angeles Memorial Coliseum
+Washington|Huskies|UW|#4b2e83|#b7a57a|Husky Stadium
+Wisconsin|Badgers|W|#c5050c|#ffffff|Camp Randall Stadium
+Big 12
+Arizona|Wildcats|UA|#0c234b|#ab0520|Arizona Stadium
+Arizona State|Sun Devils|ASU|#8c1d40|#ffc627|Mountain America Stadium
+Baylor|Bears|BU|#154734|#ffb81c|McLane Stadium
+BYU|Cougars|BYU|#002e5d|#ffffff|LaVell Edwards Stadium
+Cincinnati|Bearcats|UC|#e00122|#000000|Nippert Stadium
+Colorado|Buffaloes|CU|#000000|#cfb87c|Folsom Field
+Houston|Cougars|UH|#c8102e|#ffffff|TDECU Stadium
+Iowa State|Cyclones|ISU|#c8102e|#f1be48|Jack Trice Stadium
+Kansas|Jayhawks|KU|#0051ba|#e8000d|Kansas Memorial Stadium
+Kansas State|Wildcats|K-STATE|#512888|#ffffff|Bill Snyder Family Stadium
+Oklahoma State|Cowboys|OSU|#ff7300|#000000|Boone Pickens Stadium
+TCU|Horned Frogs|TCU|#4d1979|#ffffff|Amon G. Carter Stadium
+Texas Tech|Red Raiders|TTU|#cc0000|#000000|Jones AT&T Stadium
+UCF|Knights|UCF|#000000|#ffc904|FBC Mortgage Stadium
+Utah|Utes|U|#cc0000|#ffffff|Rice-Eccles Stadium
+West Virginia|Mountaineers|WVU|#002855|#eaaa00|Milan Puskar Stadium
+ACC
+Boston College|Eagles|BC|#98002e|#bc9b6a|Alumni Stadium
+California|Golden Bears|CAL|#003262|#fdb515|California Memorial Stadium
+Clemson|Tigers|CU|#f56600|#522d80|Memorial Stadium
+Duke|Blue Devils|DUKE|#003087|#ffffff|Wallace Wade Stadium
+Florida State|Seminoles|FSU|#782f40|#ceb888|Doak Campbell Stadium
+Georgia Tech|Yellow Jackets|GT|#003057|#b3a369|Bobby Dodd Stadium
+Louisville|Cardinals|UL|#ad0000|#000000|L&N Stadium
+Miami|Hurricanes|U|#005030|#f47321|Hard Rock Stadium
+NC State|Wolfpack|NCS|#cc0000|#ffffff|Carter-Finley Stadium
+North Carolina|Tar Heels|UNC|#7bafd4|#13294b|Kenan Stadium
+Pitt|Panthers|PITT|#003594|#ffb81c|Acrisure Stadium
+SMU|Mustangs|SMU|#0033a0|#c8102e|Gerald J. Ford Stadium
+Stanford|Cardinal|S|#8c1515|#ffffff|Stanford Stadium
+Syracuse|Orange|SU|#f76900|#002d72|JMA Wireless Dome
+Virginia|Cavaliers|UVA|#232d4b|#f84c1e|Scott Stadium
+Virginia Tech|Hokies|VT|#630031|#cf4420|Lane Stadium
+Wake Forest|Demon Deacons|WF|#000000|#9e7e38|Allegacy Stadium
+Independents
+Notre Dame|Fighting Irish|ND|#0c2340|#c99700|Notre Dame Stadium
+UConn|Huskies|UCONN|#000e2f|#ffffff|Rentschler Field
+Pac-12
+Boise State|Broncos|BSU|#0033a0|#d64309|Albertsons Stadium|blue
+Colorado State|Rams|CSU|#1e4d2b|#c8c372|Canvas Stadium
+Fresno State|Bulldogs|FS|#db0032|#002e6d|Valley Children's Stadium
+Oregon State|Beavers|OSU|#dc4405|#000000|Reser Stadium
+San Diego State|Aztecs|SDSU|#a6192e|#000000|Snapdragon Stadium
+Texas State|Bobcats|TXST|#501214|#8d734a|UFCU Stadium
+Utah State|Aggies|USU|#0f2439|#ffffff|Maverik Stadium
+Washington State|Cougars|WSU|#981e32|#5e6a71|Martin Stadium
+Mountain West
+Air Force|Falcons|AF|#003087|#8a8d8f|Falcon Stadium
+Hawaii|Rainbow Warriors|UH|#024731|#ffffff|Ching Athletics Complex
+Nevada|Wolf Pack|NEV|#003366|#807f84|Mackay Stadium
+New Mexico|Lobos|UNM|#ba0c2f|#a7a8aa|University Stadium
+North Dakota State|Bison|NDSU|#0a5640|#ffc72a|Fargodome
+Northern Illinois|Huskies|NIU|#c8102e|#000000|Huskie Stadium
+San Jose State|Spartans|SJSU|#0055a2|#e5a823|CEFCU Stadium
+UNLV|Rebels|UNLV|#cf0a2c|#666666|Allegiant Stadium
+UTEP|Miners|UTEP|#041e42|#ff8200|Sun Bowl
+Wyoming|Cowboys|WYO|#492f24|#ffc425|War Memorial Stadium
+American
+Army|Black Knights|ARMY|#000000|#d3bc8d|Michie Stadium
+Charlotte|49ers|CLT|#005035|#a49665|Jerry Richardson Stadium
+East Carolina|Pirates|ECU|#592a8a|#fdc82f|Dowdy-Ficklen Stadium
+FAU|Owls|FAU|#003366|#cc0000|FAU Stadium
+Memphis|Tigers|MEM|#003087|#898d8d|Simmons Bank Liberty Stadium
+Navy|Midshipmen|NAVY|#00205b|#c5b783|Navy-Marine Corps Memorial Stadium
+North Texas|Mean Green|UNT|#00853e|#ffffff|DATCU Stadium
+Rice|Owls|RICE|#00205b|#c1c6c8|Rice Stadium
+South Florida|Bulls|USF|#006747|#cfc493|Raymond James Stadium
+Temple|Owls|TU|#9d2235|#ffffff|Lincoln Financial Field
+Tulane|Green Wave|TU|#006747|#418fde|Yulman Stadium
+Tulsa|Golden Hurricane|TU|#002d72|#c8102e|H.A. Chapman Stadium
+UAB|Blazers|UAB|#1e6b52|#f4c300|Protective Stadium
+UTSA|Roadrunners|UTSA|#0c2340|#f15a22|Alamodome
+Conference USA
+Delaware|Blue Hens|UD|#00539f|#ffd200|Delaware Stadium
+FIU|Panthers|FIU|#081e3f|#b6862c|Pitbull Stadium
+Jacksonville State|Gamecocks|JSU|#cc0000|#ffffff|AmFirst Stadium
+Kennesaw State|Owls|KSU|#000000|#fdbb30|Fifth Third Stadium
+Liberty|Flames|LU|#0a254e|#c41230|Williams Stadium
+Louisiana Tech|Bulldogs|LT|#002f8b|#e31b23|Joe Aillet Stadium
+Middle Tennessee|Blue Raiders|MT|#0066cc|#ffffff|Floyd Stadium
+Missouri State|Bears|MSU|#5e0009|#ffffff|Plaster Stadium
+New Mexico State|Aggies|NMSU|#8c0b42|#ffffff|Aggie Memorial Stadium
+Sam Houston|Bearkats|SHSU|#f76800|#ffffff|Bowers Stadium
+Western Kentucky|Hilltoppers|WKU|#c60c30|#ffffff|Houchens-Smith Stadium
+MAC
+Akron|Zips|UA|#041e42|#a89968|InfoCision Stadium
+Ball State|Cardinals|BSU|#ba0c2f|#ffffff|Scheumann Stadium
+Bowling Green|Falcons|BG|#fe5000|#4f2c1d|Doyt L. Perry Stadium
+Buffalo|Bulls|UB|#005bbb|#ffffff|UB Stadium
+Central Michigan|Chippewas|CMU|#6a0032|#ffc82e|Kelly/Shorts Stadium
+Eastern Michigan|Eagles|EMU|#006633|#ffffff|Rynearson Stadium|gray
+Kent State|Golden Flashes|KENT|#002664|#eaab00|Dix Stadium
+Miami (OH)|RedHawks|MIAMI|#c3142d|#ffffff|Yager Stadium
+Ohio|Bobcats|OHIO|#00694e|#ffffff|Peden Stadium
+Sacramento State|Hornets|SAC|#043927|#c4b581|Hornet Stadium
+Toledo|Rockets|UT|#15397f|#ffd200|Glass Bowl
+UMass|Minutemen|UMASS|#881c1c|#ffffff|McGuirk Alumni Stadium
+Western Michigan|Broncos|WMU|#6c4023|#b5a167|Waldo Stadium
+Sun Belt
+App State|Mountaineers|APP|#000000|#ffcc00|Kidd Brewer Stadium
+Arkansas State|Red Wolves|ASU|#cc092f|#000000|Centennial Bank Stadium
+Coastal Carolina|Chanticleers|CCU|#006f71|#a27752|Brooks Stadium|teal
+Georgia Southern|Eagles|GS|#011e41|#87714d|Paulson Stadium
+Georgia State|Panthers|GSU|#0039a6|#c60c30|Center Parc Stadium
+James Madison|Dukes|JMU|#450084|#cbb677|Bridgeforth Stadium
+Louisiana|Ragin' Cajuns|UL|#ce181e|#ffffff|Cajun Field
+Marshall|Thundering Herd|MU|#00b140|#ffffff|Joan C. Edwards Stadium
+Old Dominion|Monarchs|ODU|#003057|#7c878e|S.B. Ballard Stadium
+South Alabama|Jaguars|USA|#00205b|#bf0d3e|Hancock Whitney Stadium
+Southern Miss|Golden Eagles|USM|#000000|#ffab00|M.M. Roberts Stadium
+Troy|Trojans|TROY|#8a2432|#b3b5b8|Veterans Memorial Stadium
+ULM|Warhawks|ULM|#840029|#bd955a|Malone Stadium`;
+const STADIUMS = (() => {
+  const out = []; let conf = '';
+  for (const ln of STAD_DATA.split('\n')) {
+    const f = ln.split('|');
+    if (f.length < 6) { conf = ln.trim(); continue; }
+    out.push({ n: f[0], m: f[1], ab: f[2], c1: f[3], c2: f[4], st: f[5], fx: f[6] || '', conf });
+  }
+  return out;
+})();
+let STAD = 'Texas';
+try { const s = localStorage.getItem('fourth-and-long-stadium'); if (s && STADIUMS.some(t => t.n === s)) STAD = s; } catch (_) {}
+const curStad = () => STADIUMS.find(t => t.n === STAD) || STADIUMS[0];
+const TURF = { green: ['#45963e', '#4a9e42', '#3a7f36'], blue: ['#1f56c4', '#2560cf', '#1a49a8'], gray: ['#7f8589', '#888e92', '#6f7579'], teal: ['#0e8487', '#12908f', '#0b7072'] };
+function applyStad() {
+  const t = curStad(), tf = TURF[t.fx] || TURF.green;
+  Object.assign(FIELD, { blue: t.c1, red: t.c2, turfA: tf[0], turfB: tf[1], apron: tf[2], track: '#2c3036' });
+}
+const escH = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+const lightCol = c => { const n = parseInt(c.slice(1), 16); return ((n >> 16 & 255) * .3 + (n >> 8 & 255) * .59 + (n & 255) * .11) > 200; };
+function stadiumScreen(back) {
+  const groups = [...new Set(STADIUMS.map(t => t.conf))];
+  showOverlay(`
+    <div class="card" role="dialog" aria-labelledby="cardH">
+      <p class="eyebrow">Pick your stadium</p>
+      <h2 id="cardH">Play at any of the ${STADIUMS.length} FBS stadiums</h2>
+      <p class="muted">Each field has that school's colors, end zones, turf and stadium name. Now: <b>${escH(curStad().st)}</b> (${escH(curStad().n)}).</p>
+      <label class="lkh" for="stadQ">Search</label>
+      <input id="stadQ" maxlength="30" placeholder="Type a school, nickname or stadium" style="display:block;width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid #9aa3ad;margin:4px 0 8px">
+      <div id="stadList" style="max-height:48vh;overflow:auto;border:1px solid #9aa3ad;border-radius:8px;padding:4px 8px">
+        ${groups.map(g => `<p class="lkh" data-grp="${g}" style="margin:10px 0 4px">${g}</p>` + STADIUMS.map((t, i) => t.conf !== g ? '' :
+          `<button class="btn" data-st="${i}" aria-pressed="${t.n === STAD}" style="display:flex;align-items:center;gap:10px;width:100%;text-align:left;margin:3px 0">
+             <span aria-hidden="true" style="flex:none;width:30px;height:20px;border-radius:4px;background:${t.c1};border:3px solid ${t.c2}"></span>
+             <span><b>${escH(t.n)} ${escH(t.m)}</b><br><small>${escH(t.st)}</small></span></button>`).join('')).join('')}
+      </div>
+      <button class="primary" id="stadDone" style="margin-top:10px">Done</button>
+    </div>`);
+  ov.querySelectorAll('[data-st]').forEach(b => b.onclick = () => {
+    STAD = STADIUMS[+b.dataset.st].n;
+    try { localStorage.setItem('fourth-and-long-stadium', STAD); } catch (_) {}
+    buildFieldTex(); stadiumScreen(back);
+  });
+  $('stadQ').oninput = () => {
+    const q = $('stadQ').value.trim().toLowerCase();
+    ov.querySelectorAll('[data-st]').forEach(b => { const t = STADIUMS[+b.dataset.st]; b.hidden = !!q && !(t.n + ' ' + t.m + ' ' + t.st + ' ' + t.ab).toLowerCase().includes(q); });
+    ov.querySelectorAll('[data-grp]').forEach(p => { p.hidden = ![...ov.querySelectorAll('[data-st]')].some(b => !b.hidden && STADIUMS[+b.dataset.st].conf === p.dataset.grp); });
+  };
+  $('stadDone').onclick = () => back();
+  const sel = ov.querySelector('[data-st][aria-pressed="true"]'); if (sel) $("stadList").scrollTop = sel.offsetTop - $("stadList").offsetTop - 80;
+}
+
 let fieldTex = null, logoArt = null;
 function buildFieldTex() {
   const c = document.createElement('canvas');
   c.width = Math.round((TX1 - TX0) * TR); c.height = Math.round((TY1 - TY0) * TR);
+  applyStad(); const ST = curStad();
   const g = c.getContext('2d');
   const tx = x => (x - TX0) * TR, ty = y => (y - TY0) * TR;
   const rect = (x0, y0, x1, y1, col) => { g.fillStyle = col; g.fillRect(tx(x0), ty(y0), (x1 - x0) * TR, (y1 - y0) * TR); };
@@ -5302,32 +5505,38 @@ function buildFieldTex() {
   // running track and lanes
   rect(TX0, TY0, TX1, TY1, FIELD.track);
   g.strokeStyle = 'rgba(255,255,255,.55)'; g.lineWidth = .06 * TR;
-  for (const y of [-8.2, -7.2, -6.2, FW + 6.2, FW + 7.2, FW + 8.2]) { g.beginPath(); g.moveTo(0, ty(y)); g.lineTo(c.width, ty(y)); g.stroke(); }
   // grass apron, blue border, red/white sideline stripes, white border
   rect(-6, -5.4, 126, FW + 5.4, FIELD.apron);
   rect(-2.6, -2.6, 122.6, FW + 2.6, FIELD.blue);
-  rect(25, -2.3, 95, -1.6, '#ffffff'); rect(25, -1.6, 95, -.95, FIELD.red);
-  rect(25, FW + .95, 95, FW + 1.6, FIELD.red); rect(25, FW + 1.6, 95, FW + 2.3, '#ffffff');
+  {                                                         // the stadium's name painted on one sideline, the school on the other
+    const side = (text, yc, flip) => {
+      g.save(); g.translate(tx(60), ty(yc)); if (flip) g.rotate(Math.PI);
+      g.font = `400 ${1.35 * TR}px ${SLAB}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+      const sx = Math.min(1, 64 * TR / g.measureText(text).width); g.scale(sx, 1);
+      g.fillStyle = lightCol(FIELD.blue) ? '#111111' : '#ffffff'; g.fillText(text, 0, .1 * TR); g.restore();
+    };
+    side(ST.st.toUpperCase(), -1.65, false); side((ST.n + ' ' + ST.m).toUpperCase(), FW + 1.65, true);
+  }
   rect(-.7, -.7, 120.7, FW + .7, '#ffffff');
   // turf and blue end zones
-  const ez = (TEAM.look && TEAM.look.ez) || 'classic';      // end zone design (unlockable)
+  const ez = ST.fx === 'checker' ? 'checker' : 'classic';      // end zone design (unlockable)
   for (let x = 0; x < 120; x += 5) rect(x, 0, x + 5, FW, x < 10 || x >= 110 ? (ez === 'red' ? FIELD.red : FIELD.blue) : (x / 5) % 2 ? FIELD.turfA : FIELD.turfB);
   if (ez === 'checker') {                                    // red and white checkerboard, about 2.5 yards a square
     for (const x0 of [0, 110]) for (let i = 0; i < 4; i++) for (let j = 0; j < Math.ceil(FW / 2.5); j++)
-      rect(x0 + i * 2.5, j * 2.5, x0 + i * 2.5 + 2.5, Math.min(FW, j * 2.5 + 2.5), (i + j) % 2 ? FIELD.red : '#ffffff');
+      rect(x0 + i * 2.5, j * 2.5, x0 + i * 2.5 + 2.5, Math.min(FW, j * 2.5 + 2.5), (i + j) % 2 ? '#ffffff' : FIELD.blue);
   }
 
   // end zone words
-  const wFill = ez === 'checker' ? FIELD.blue : ez === 'red' ? '#ffffff' : FIELD.red, wEdge = ez === 'red' ? FIELD.blue : '#ffffff';
+  const wFill = ez === 'checker' ? FIELD.blue : lightCol(FIELD.blue) ? FIELD.red : '#ffffff', wEdge = ez === 'checker' ? '#ffffff' : lightCol(FIELD.red) ? shade(FIELD.blue, -.5) : FIELD.red;
   const word = (text, xc, left) => {
     g.save(); g.translate(tx(xc), ty(MID)); g.rotate(left ? -Math.PI / 2 : Math.PI / 2);
     g.font = `400 ${6.4 * TR}px ${SLAB}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     const sx = Math.min(1.25, 46 * TR / g.measureText(text).width); g.scale(sx, 1);
-    g.lineJoin = 'round'; g.lineWidth = (ez === 'checker' ? .9 : .55) * TR / sx; g.strokeStyle = wEdge; g.strokeText(text, 0, .2 * TR);
+    g.lineJoin = 'round'; g.lineWidth = (ez === 'checker' ? .9 : .7) * TR / sx; g.strokeStyle = wEdge; g.strokeText(text, 0, .2 * TR);
     g.fillStyle = wFill; g.fillText(text, 0, .2 * TR);
     g.restore();
   };
-  word('BULLARD', 5, true); word('PANTHERS', 115, false);
+  word(ST.n.toUpperCase(), 5, true); word(ST.m.toUpperCase(), 115, false);
 
   // yard lines, hash marks, sideline ticks
   for (let x = 10; x <= 110; x += 5) { const w = (x === 10 || x === 110) ? .33 : .13; rect(x - w / 2, 0, x + w / 2, FW, '#ffffff'); }
@@ -5349,9 +5558,14 @@ function buildFieldTex() {
   };
   for (let x = 20; x <= 100; x += 10) { const n = x - 10 <= 50 ? x - 10 : 110 - x; num(n, x, FW - 9, false); num(n, x, 9, true); }
   // midfield circle and the Bullard B
-  g.strokeStyle = '#ffffff'; g.lineWidth = .22 * TR;
-  g.beginPath(); g.arc(tx(60), ty(MID), 8.5 * TR, 0, 7); g.stroke();
-  if (logoArt) { const s = 15.5 * TR; g.drawImage(logoArt, tx(60) - s / 2, ty(MID) - s / 2 - .3 * TR, s, s); }
+  {                                                         // midfield: the school's letters in its colors
+    g.save(); g.translate(tx(60), ty(MID));
+    g.font = `400 ${8.5 * TR}px ${SLAB}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const sx = Math.min(1, 20 * TR / g.measureText(ST.ab).width); g.scale(sx, 1); g.lineJoin = 'round';
+    g.lineWidth = 1.5 * TR / sx; g.strokeStyle = FIELD.red; g.strokeText(ST.ab, 0, .5 * TR);
+    g.lineWidth = .6 * TR / sx; g.strokeStyle = '#ffffff'; g.strokeText(ST.ab, 0, .5 * TR);
+    g.fillStyle = FIELD.blue; g.fillText(ST.ab, 0, .5 * TR); g.restore();
+  }
   // turf detail: worn, lighter patches where the most football gets played (between the hashes, mid-field)
   for (const [xc, yc, rx, ry, a] of [[60, MID, 30, 7, .07], [35, MID, 10, 5, .05], [85, MID, 10, 5, .05], [60, MID, 45, 11, .035]]) {
     const gr = g.createRadialGradient(tx(xc), ty(yc), 0, tx(xc), ty(yc), rx * TR);
