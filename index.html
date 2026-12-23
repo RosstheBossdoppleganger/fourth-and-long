@@ -3106,7 +3106,7 @@ function drawPerson(o) {
   const X = q.sx, Y = q.sy, ph = o.ph || 0, kind = o.kind;
   const P2 = (u, v) => ({ x: X + u * k, y: Y - v * k });
   const skin = o.skin || '#c68642', band = kind === 'band' || kind === 'drum';
-  const top = o.top || (band ? '#1b2f6e' : '#d0232f');
+  const top = o.top || (band ? FIELD.blue : '#d0232f');
   const bottom = o.bottom || (band ? '#f2f2f2' : kind === 'cheer' ? skin : '#2f3a4f');
   if (!o.h) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(X, Y, .3 * k, .09 * k, 0, 0, 7); ctx.fill(); }
 
@@ -3121,8 +3121,8 @@ function drawPerson(o) {
     const hip = P2(s * .09, .95), knee = P2(s * (.1 + kneeOut), .5 + lift), ankle = P2(s * .1, .08 + lift * 1.3);
     limb(knee, ankle, legW * 1.6 * k, legW * 1.1 * k, kind === 'cheer' ? skin : bottom, k);
     limb(hip, knee, legW * 2 * k, legW * 1.6 * k, kind === 'cheer' ? skin : bottom, k);
-    if (band) {                                             // red stripe down white band pants
-      ctx.strokeStyle = '#d0232f'; ctx.lineWidth = Math.max(1, .025 * k);
+    if (band) {                                             // school-color stripe down white band pants
+      ctx.strokeStyle = colDist(FIELD.red, '#f2f2f2') > 60 ? FIELD.red : FIELD.blue; ctx.lineWidth = Math.max(1, .025 * k);
       ctx.beginPath(); ctx.moveTo(hip.x + s * .07 * k, hip.y); ctx.lineTo(ankle.x + s * .05 * k, ankle.y - .05 * k); ctx.stroke();
     }
     const shoe = P2(s * .1, .04 + lift * 1.3);
@@ -3132,8 +3132,9 @@ function drawPerson(o) {
   }
   if (kind === 'cheer') {                                   // pleated skirt
     const a = P2(-.13, .98), b = P2(.13, .98), c = P2(.22, .74), d = P2(-.22, .74);
-    ctx.fillStyle = '#f5f5f5'; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.fill();
-    ctx.strokeStyle = '#d0232f'; ctx.lineWidth = Math.max(1, .025 * k); ctx.beginPath();
+    ctx.fillStyle = o.skirt || '#f5f5f5'; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.fill();
+    ctx.fillStyle = o.trim || '#f5f5f5'; ctx.fillRect(d.x, d.y - .035 * k, c.x - d.x, .035 * k);   // stripe at the hem
+    ctx.strokeStyle = o.pleat || '#d0232f'; ctx.lineWidth = Math.max(1, .025 * k); ctx.beginPath();
     for (let i = -2; i <= 2; i++) { const t = P2(i * .045, .96), bt = P2(i * .085, .75); ctx.moveTo(t.x, t.y); ctx.lineTo(bt.x, bt.y); }
     ctx.stroke();
   }
@@ -3153,9 +3154,11 @@ function drawPerson(o) {
     for (const s of [-1, 1]) { const e = P2(s * (sh - .03), 1.47); ctx.fillRect(e.x - .05 * k, e.y - .02 * k, .1 * k, .04 * k); }
     if (k > 10) for (let i = 0; i < 4; i++) { const b = P2(0, 1.36 - i * .1); ctx.beginPath(); ctx.arc(b.x, b.y, .014 * k, 0, 7); ctx.fill(); }
   } else if (kind === 'cheer') {
-    ctx.strokeStyle = '#f5f5f5'; ctx.lineWidth = Math.max(1, .03 * k);               // white trim and a B
-    ctx.beginPath(); ctx.moveTo(w0.x, w0.y - .06 * k); ctx.lineTo(w1.x, w1.y - .06 * k); ctx.stroke();
-    if (k > 10) { ctx.fillStyle = '#f5f5f5'; ctx.font = `800 ${.17 * k}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const c = P2(0, 1.24); ctx.fillText('B', c.x, c.y); }
+    const trim = o.trim || '#f5f5f5';
+    ctx.strokeStyle = trim; ctx.lineWidth = Math.max(1, .03 * k);               // trim at the waist and a V at the neck
+    ctx.beginPath(); ctx.moveTo(w0.x, w0.y - .06 * k); ctx.lineTo(w1.x, w1.y - .06 * k);
+    const n0 = P2(-.08, 1.47), n1 = P2(0, 1.36), n2 = P2(.08, 1.47); ctx.moveTo(n0.x, n0.y); ctx.lineTo(n1.x, n1.y); ctx.lineTo(n2.x, n2.y); ctx.stroke();
+    if (k > 9) { ctx.fillStyle = trim; ctx.font = `800 ${(String(o.letter || 'B').length > 2 ? .11 : .16) * k}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; const c = P2(0, 1.2); ctx.fillText(o.letter || 'B', c.x, c.y, .3 * k); }
   } else if (kind === 'fan' && o.num && k > 10) {
     ctx.fillStyle = 'rgba(255,255,255,.85)'; ctx.font = `800 ${.18 * k}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
     const c = P2(0, 1.22); ctx.fillText(o.num, c.x, c.y);
@@ -3210,7 +3213,7 @@ function drawPerson(o) {
   if (kind === 'cheer') {                                                             // ponytail with a bow
     ctx.fillStyle = hair; ctx.beginPath(); ctx.ellipse(head.x, head.y - .05 * k, .1 * k, .08 * k, 0, Math.PI, 0); ctx.fill();
     ctx.beginPath(); ctx.ellipse(head.x + .1 * k, head.y + .02 * k, .045 * k, .12 * k, -.4 + Math.sin(ph * 3) * .3, 0, 7); ctx.fill();
-    ctx.fillStyle = '#d0232f'; ctx.beginPath(); ctx.ellipse(head.x + .08 * k, head.y - .1 * k, .05 * k, .025 * k, .3, 0, 7); ctx.fill();
+    ctx.fillStyle = o.bow || '#d0232f'; ctx.beginPath(); ctx.ellipse(head.x + .08 * k, head.y - .1 * k, .05 * k, .025 * k, .3, 0, 7); ctx.fill();
   } else if (!band) {
     ctx.fillStyle = hair; ctx.beginPath(); ctx.ellipse(head.x, head.y - .05 * k, .1 * k, .075 * k, 0, Math.PI, 0); ctx.fill();
     if (o.cap) { ctx.fillStyle = o.cap; ctx.beginPath(); ctx.ellipse(head.x, head.y - .07 * k, .105 * k, .065 * k, 0, Math.PI, 0); ctx.fill(); ctx.fillRect(head.x - .02 * k, head.y - .08 * k, .16 * k, .03 * k); }
@@ -3224,7 +3227,7 @@ function drawPerson(o) {
   if (band) {                                                                         // tall band hat (shako) with a plume
     const hb = P2(0, 1.77);
     ctx.fillStyle = '#111'; ctx.fillRect(hb.x - .1 * k, hb.y - .01 * k, .2 * k, .035 * k);                    // brim
-    ctx.fillStyle = '#1b2f6e'; ctx.fillRect(hb.x - .085 * k, hb.y - .26 * k, .17 * k, .26 * k);
+    ctx.fillStyle = FIELD.blue; ctx.fillRect(hb.x - .085 * k, hb.y - .26 * k, .17 * k, .26 * k);
     ctx.fillStyle = '#e8c04a'; ctx.fillRect(hb.x - .05 * k, hb.y - .18 * k, .1 * k, .08 * k);                 // gold plate
     ctx.fillStyle = '#f5f5f5'; ctx.beginPath(); ctx.ellipse(hb.x, hb.y - .36 * k, .045 * k, .12 * k, Math.sin(ph) * .1, 0, 7); ctx.fill();
   }
@@ -3275,12 +3278,19 @@ function drawStandsBand(now) {
   }
 }
 // a spectator in the bleachers: shoulders, head and hair (the rows in front hide the rest)
-function drawSpectator(q, shirt, skin, hair, armsUp, ph) {
-  const k = q.k * 1.1;
+function drawSpectator(q, shirt, skin, hair, armsUp, ph, v = .5, cap = null) {
+  const k = q.k * 1.1, sway = Math.sin(ph * .35 + v * 9) * .025 * k, X = q.sx + sway, w = (.18 + v * .05) * k;   // people come in different builds, and shift around
   if (k < 2) { ctx.fillStyle = shirt; ctx.fillRect(q.sx - .2 * k, q.sy - .5 * k, .4 * k, .5 * k); return; }
   ctx.fillStyle = shirt;
-  ctx.beginPath(); ctx.moveTo(q.sx - .2 * k, q.sy); ctx.lineTo(q.sx - .2 * k, q.sy - .35 * k);
-  ctx.quadraticCurveTo(q.sx, q.sy - .52 * k, q.sx + .2 * k, q.sy - .35 * k); ctx.lineTo(q.sx + .2 * k, q.sy); ctx.closePath(); ctx.fill();
+  ctx.beginPath(); ctx.moveTo(X - w, q.sy); ctx.lineTo(X - w, q.sy - .35 * k);
+  ctx.quadraticCurveTo(X, q.sy - .52 * k, X + w, q.sy - .35 * k); ctx.lineTo(X + w, q.sy); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = 'rgba(0,0,0,.18)'; ctx.fillRect(X + w * .35, q.sy - .38 * k, w * .65, .38 * k);        // shadow on one side so the body looks round
+  if (k > 5) { ctx.fillStyle = shade(shirt, -.25); ctx.beginPath(); ctx.ellipse(X, q.sy - .46 * k, .07 * k, .03 * k, 0, 0, 7); ctx.fill(); }   // collar
+  if (!armsUp && k > 5 && Math.sin(ph * .6 + v * 20) > .55) {    // now and then they clap
+    const c = Math.abs(Math.sin(ph * 5)) * .05 * k;
+    ctx.fillStyle = skin; ctx.beginPath(); ctx.arc(X - .03 * k - c, q.sy - .28 * k, .045 * k, 0, 7); ctx.arc(X + .03 * k + c, q.sy - .28 * k, .045 * k, 0, 7); ctx.fill();
+  }
+  q = { sx: X, sy: q.sy };
   if (armsUp) {
     ctx.strokeStyle = skin; ctx.lineWidth = Math.max(1, .07 * k); ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(q.sx - .17 * k, q.sy - .38 * k); ctx.lineTo(q.sx - .3 * k, q.sy - (.85 + Math.sin(ph) * .08) * k);
@@ -3288,15 +3298,19 @@ function drawSpectator(q, shirt, skin, hair, armsUp, ph) {
   }
   ctx.fillStyle = skin; ctx.beginPath(); ctx.ellipse(q.sx, q.sy - .6 * k, .1 * k, .12 * k, 0, 0, 7); ctx.fill();
   ctx.fillStyle = hair; ctx.beginPath(); ctx.ellipse(q.sx, q.sy - .66 * k, .1 * k, .07 * k, 0, Math.PI, 0); ctx.fill();
+  if (v > .8) { ctx.beginPath(); ctx.ellipse(q.sx, q.sy - .55 * k, .11 * k, .1 * k, 0, -.2, Math.PI + .2, true); ctx.fill(); }   // longer hair
+  if (cap) { ctx.fillStyle = cap; ctx.beginPath(); ctx.ellipse(q.sx, q.sy - .68 * k, .105 * k, .07 * k, 0, Math.PI, 0); ctx.fill(); ctx.fillRect(q.sx - .1 * k, q.sy - .69 * k, .2 * k, .025 * k); }
+  if (k > 9) { ctx.fillStyle = '#1a1a1a'; for (const s of [-1, 1]) { ctx.beginPath(); ctx.arc(q.sx + s * .035 * k, q.sy - .6 * k, .012 * k, 0, 7); ctx.fill(); } }
 }
 function drawSideline(now) {
-  // cheerleaders along the far sideline
+  // cheerleaders along the far sideline, in the home school's colors (white trim if its second color is too close)
+  const FS = fieldStad(), CH = { c1: FIELD.blue, c2: colDist(FIELD.blue, FIELD.red) > 70 ? FIELD.red : '#f5f5f5', ab: FS.ab.length > 3 ? FS.ab.slice(0, 3) : FS.ab };
   for (let i = 0; i < 9; i++) {
     const party = hype > .2;
     const jump = party ? Math.abs(Math.sin(now * 6 + i)) * .35 * hype : 0;
     drawPerson({ x: 33 + i * 6.5, y: -4.3, h: jump, ph: now * 3 + i * .7, kind: 'cheer', pose: party && jump > .1 ? 'jump' : 'stand',
-                 skin: SKIN[(i * 3 + 2) % SKIN.length], hair: HAIRS[(i * 2 + 1) % HAIRS.length], top: '#d0232f',
-                 poms: i % 2 ? ['#f5f5f5', '#2141a0'] : ['#d0232f', '#f5f5f5'] });
+                 skin: SKIN[(i * 3 + 2) % SKIN.length], hair: HAIRS[(i * 2 + 1) % HAIRS.length], top: CH.c1, skirt: CH.c1, trim: CH.c2, pleat: CH.c2, bow: CH.c2,
+                 letter: CH.ab, poms: i % 2 ? [CH.c1, CH.c2] : [CH.c2, CH.c1] });
   }
   // drumline on the track, snare drums going
   for (let i = 0; i < 4; i++) {
@@ -5989,8 +6003,7 @@ function drawScorebug() {
 // Road to Glory player view: the camera rides right behind your player
 let CAM_SAVED = null;
 function rtgCam(on) {
-  if (on) { if (CAM_SAVED == null) CAM_SAVED = CAM; CAM = 'behind'; BK = 7; BCH = 4.4; }
-  else { if (CAM_SAVED != null) CAM = CAM_SAVED; CAM_SAVED = null; BK = 15; BCH = 13; }
+  CAM = 'bird'; CAM_SAVED = null; BK = 15; BCH = 13;     // bird's-eye is the only camera now (his call)
 }
 let fieldTex = null, logoArt = null;
 function buildFieldTex() {
@@ -6212,8 +6225,9 @@ function drawField() {
     const VS = visStad(), vis = VS && p.x > .86, c1 = vis ? VS.c1 : FIELD.blue, c2 = vis ? VS.c2 : FIELD.red;
     const shirt = student ? (row % 2 ? c1 : (colDist(c1, c2) > 60 ? c2 : '#f2f2f2'))      // students stripe the section
       : p.c < .4 ? c1 : p.c < .55 ? c2 : p.c < .63 ? '#e8e8e8' : '#3a3d44';
+    const vv = (p.r * 7.31 + p.x * 3.7) % 1, cap = vv < .16 ? (vv < .08 ? c1 : c2) : null;   // some wear a school cap
     drawSpectator(q, shirt, SKIN[Math.floor(p.r * 97) % SKIN.length], HAIRS[Math.floor(p.x * 89) % HAIRS.length],
-                  hype > .4 && (student || p.c < .3), nowS * 6 + p.x * 30);
+                  hype > .4 && (student || p.c < .3), nowS * 6 + p.x * 30, vv, cap);
     if (G && (G.rival || OPP_CUR) && student && row >= 1 && p.c < .1) signs.push({ q, i: Math.floor(p.x * 997 + row * 7), ph: nowS * 3 + p.x * 20 });
   }
   // rivalry week: students hold up signs over their heads
