@@ -280,7 +280,8 @@ const KEY_DEF = { up: 'arrowup', down: 'arrowdown', left: 'arrowleft', right: 'a
   t1: '1', t2: '2', t3: '3', t4: '4', t5: '5', pause: 'escape', replay: 'p', p2up: 'w', p2down: 's', p2left: 'a', p2right: 'd', p2switch: 'q' };
 let KEYMAP = { ...KEY_DEF };
 try { Object.assign(KEYMAP, JSON.parse(localStorage.getItem(KEY_KEY) || '{}')); } catch (_) {}
-const held = a => !!keys[KEYMAP[a]];
+const ROTK = { right: 'up', down: 'right', left: 'down', up: 'left' };   // behind the play: up runs downfield, right goes right
+const held = a => { if (CAM === 'behind') { const m = /^(p2)?(up|down|left|right)$/.exec(a); if (m) a = (m[1] || '') + ROTK[m[2]]; } return !!keys[KEYMAP[a]]; };
 const actOf = k => Object.keys(KEYMAP).find(a => KEYMAP[a] === k);
 const KEY_NAMES = { ' ': 'Space', arrowup: '↑', arrowdown: '↓', arrowleft: '←', arrowright: '→', shift: 'Shift', escape: 'Esc', enter: 'Enter', tab: 'Tab', control: 'Ctrl', alt: 'Alt', backspace: 'Backspace' };
 const kl = a => { const k = KEYMAP[a] || ''; return KEY_NAMES[k] || k.toUpperCase(); };
@@ -348,7 +349,8 @@ function newGame(diff, opts = {}) {
 let WX = { time: 'day', weather: 'clear' };              // day by default (brighter); night is still on the start screen
 let STYLE = 'real';                                        // player look: 'real' or 'chunky' (remembered on this device)
 let CAM = 'side';                                         // camera: 'side' (sideline) or 'bird' (bird's-eye, from high above); remembered on this device
-CAM = 'bird';                                             // his call: bird's-eye only (the sideline camera code stays in case he wants it back)
+CAM = 'behind';                                           // behind the play (his pick from a picture); bird's-eye is the other choice
+try { if (localStorage.getItem('fourth-and-long-cam2') === 'bird') CAM = 'bird'; } catch (_) {}
 try { STYLE = localStorage.getItem('fourth-and-long-style') || 'real'; } catch (_) {}
 let PRECIP = [];
 const TRAC = () => WX.weather === 'snow' ? .55 : WX.weather === 'rain' ? .75 : 1;   // how well cleats grip
@@ -3076,6 +3078,7 @@ function halftimeStep(dt) {
 // Drawn facing the field: u is to their side (screen right), v is up from the turf, both in yards.
 const HAIRS = ['#1c140f', '#3b2416', '#6b4423', '#a8743e', '#d8b26a', '#2a2a2a'];
 function drawPerson(o) {
+  if (CAM === "behind" && o.x - camX + BK < 1.5) return;
   const q = proj(o.x, o.y, o.h || 0), k = q.k * 1.12 * (o.s || 1);
   if (q.sx < -3 * k || q.sx > W + 3 * k || k < 1.5) return;
   const X = q.sx, Y = q.sy, ph = o.ph || 0, kind = o.kind;
@@ -3944,6 +3947,7 @@ function startScreen() {
         <button class="btn" id="season">Start a career (2 seasons)</button>
         ${canContinue ? `<button class="btn" id="cont">Continue career (year ${SEASON.year || 1}, ${SEASON.w}-${SEASON.l})</button>` : ''}
       </div>
+      <button class="btn" id="camBtn">Camera: ${CAM === 'bird' ? "Bird's-eye (from above)" : 'Behind the play'}</button>
       <button class="btn" id="stadBtn">Your team: ${escH(curStad().n)} (${escH(curStad().st)})</button>
       <button class="btn" id="team">Build your team${TEAM.pts ? ` (${TEAM.pts} point${TEAM.pts === 1 ? '' : 's'} to spend)` : ''}</button>
       <div class="seg"><button class="btn" id="designer">Play designer</button><button class="btn" id="recs">Challenges &amp; records</button></div>
@@ -3988,6 +3992,7 @@ function startScreen() {
   $('go').onclick = () => firstTime(() => matchupScreen(pick));
   $('rtgBtn').onclick = () => rtgScreen(pick);
   $("stadBtn").onclick = () => stadiumScreen(startScreen);
+  $("camBtn").onclick = () => { CAM = CAM === "bird" ? "behind" : "bird"; try { localStorage.setItem("fourth-and-long-cam2", CAM); } catch (_) {} startScreen(); };
   $('season').onclick = () => firstTime(() => { newSeason(pick); showSeasonHub(); });
   $('howto').onclick = () => howToPlay(startScreen);
   if ($('keysBtn')) $('keysBtn').onclick = () => controlsScreen(startScreen);
@@ -4401,7 +4406,7 @@ function pollPads() {
     }
     const C = ctxNow();
     if (!C.live) return;
-    PAD.x = x; PAD.y = y;
+    PAD.x = x; PAD.y = y; if (CAM === 'behind') [PAD.x, PAD.y] = [-y, x];
     if (C.kw && hit(0)) return kickNow();
     if (!C.my) return;                                              // online, on defense: just the stick
     if (C.can) {
@@ -5003,6 +5008,7 @@ $('netIn').addEventListener('keydown', e => { if (e.key === 'Enter') netJoin(); 
 $('netLeave').onclick = () => netLeave();
 
 function toWorld(sx, sy) {
+  if (CAM === 'behind') { const k = Math.max(1e-3, (sy - bHZ()) / BCH); return { x: camX - BK + bF() / k, y: camY + (sx - W / 2) / k }; }
   if (CAM === 'bird') { const k = birdK(); return { x: camX + (sx - W / 2) / k, y: (sy - birdTop(k)) / (BT * k) }; }
   const k = Math.max(1e-3, (sy - HZ) / CH);
   return { x: camX + (sx - W / 2) / k, y: FW + VD - F / k };
@@ -5085,6 +5091,7 @@ if (TOUCH) {
     knob.style.transform = `translate(${dx}px, ${dy}px)`;
     const m = Math.min(1, d / R), n = Math.hypot(dx, dy) || 1;
     JOY.dx = d > 6 ? dx / n * m : 0; JOY.dy = d > 6 ? dy / n * m : 0;
+    if (CAM === 'behind') [JOY.dx, JOY.dy] = [-JOY.dy, JOY.dx];   // stick up = downfield
   };
   const endJoy = () => { JOY.active = false; JOY.id = null; JOY.dx = JOY.dy = 0; home(); };
   // The whole field listens for your thumb (not just the stick's own box), before anything else
@@ -5284,6 +5291,7 @@ const BT = .86, BH = .5;
 const birdK = () => Math.min(H * .9 / (FW * BT + 4), W / 34) * Math.max(.92, camZoom);
 const birdTop = k => H * .52 - MID * BT * k;
 function proj(x, y, h = 0) {
+  if (CAM === 'behind') { const d = x - camX + BK; if (d < .6) return { sx: NaN, sy: NaN, k: .001 }; const k = bF() / d; return { sx: W / 2 + (y - camY) * k, sy: bHZ() + (BCH - h) * k, k }; }
   if (CAM === 'bird') { const k = birdK(); return { sx: W / 2 + (x - camX) * k, sy: birdTop(k) + y * BT * k - h * BH * k, k }; }
   const k = F / (FW + VD - y);
   return { sx: W / 2 + (x - camX) * k, sy: HZ + (CH - h) * k, k };
@@ -5735,6 +5743,83 @@ function uniRows(t, role) {
   };
   return `<div style="display:flex;align-items:center;gap:10px;margin-top:6px">${uniSvg(t, role)}<div>${row('j', 'Jersey', null)}${row('h', 'Helmet', uh)}${row('p', 'Pants', up)}</div></div>`;
 }
+// ---------- behind-the-play camera: up high behind the offense, looking down the field ----------
+let camY = MID;
+const BK = 15, BCH = 13;                                   // camera this far behind the focus point, this high up
+const bF = () => Math.max(W * .92, H * .8) * BK / FW;      // at the focus the field is about the width of the screen
+const bHZ = () => H * .64 - BCH * bF() / BK;               // the horizon
+let fieldTexR = null, fieldTexRsrc = null;
+function texR() {                                          // the field picture turned so each row is one yard line
+  if (fieldTexRsrc === fieldTex && fieldTexR) return fieldTexR;
+  const c = document.createElement('canvas'); c.width = fieldTex.height; c.height = fieldTex.width;
+  const g = c.getContext('2d'); g.setTransform(0, 1, 1, 0, 0, 0); g.drawImage(fieldTex, 0, 0);
+  fieldTexR = c; fieldTexRsrc = fieldTex; return c;
+}
+function drawGroundBehind() {
+  const F2 = bF(), HZ2 = bHZ(), R = texR(), STEP = 2;
+  const far = proj(TX1, MID);
+  const top = Math.max(Math.ceil(HZ2 + 1), Math.floor(isNaN(far.sy) ? HZ2 + 1 : far.sy));
+  for (let sy = top; sy < H; sy += STEP) {
+    const k1 = (sy - HZ2) / BCH, k2 = (sy + STEP - HZ2) / BCH, km = (sy + STEP / 2 - HZ2) / BCH;
+    if (k1 <= 0) continue;
+    let xFar = camX - BK + F2 / k1, xNear = camX - BK + F2 / k2;
+    if (xNear >= TX1 || xFar <= TX0) continue;
+    xFar = Math.min(TX1, xFar); xNear = Math.max(TX0, xNear);
+    const ya = Math.max(TY0, camY - W / 2 / km), yb = Math.min(TY1, camY + W / 2 / km);
+    if (yb <= ya) continue;
+    ctx.drawImage(R, (ya - TY0) * TR, (xNear - TX0) * TR, (yb - ya) * TR, Math.max(1, (xFar - xNear) * TR),
+      W / 2 + (ya - camY) * km, sy, (yb - ya) * km, STEP + .6);
+  }
+}
+let crowdPat = null, crowdKey = '';
+function crowdPattern() {
+  const t = curStad(), key = t.n + WX.time;
+  if (crowdPat && crowdKey === key) return crowdPat;
+  const c = document.createElement('canvas'); c.width = 96; c.height = 64; const g = c.getContext('2d');
+  g.fillStyle = WX.time === 'day' ? '#4a4f57' : '#22252b'; g.fillRect(0, 0, 96, 64);
+  let s = 99; const r = () => (s = (s * 16807) % 2147483647) / 2147483647;
+  const cols = [t.c1, t.c1, t.c1, t.c2, t.c2, '#f2f2f2', '#d9b38c', '#8d5524', '#1d1f24'];
+  g.globalAlpha = .62;
+  for (let y = 1; y < 64; y += 3) for (let x = (y % 6 ? 1 : 0); x < 96; x += 3) {
+    if (x % 48 < 3) continue;                                   // aisles
+    g.fillStyle = cols[Math.floor(r() * cols.length)]; g.fillRect(x, y, 2, 2);
+  }
+  g.globalAlpha = 1; g.fillStyle = "rgba(0,0,0,.35)"; g.fillRect(0, 31, 96, 2); g.fillRect(0, 63, 96, 1);   // rows of seats
+  crowdPat = ctx.createPattern(c, 'repeat'); crowdKey = key; return crowdPat;
+}
+function quad(a, b, c, d, fill) {
+  if ([a, b, c, d].some(p => isNaN(p.sx))) return;
+  ctx.fillStyle = fill; ctx.beginPath(); ctx.moveTo(a.sx, a.sy); ctx.lineTo(b.sx, b.sy); ctx.lineTo(c.sx, c.sy); ctx.lineTo(d.sx, d.sy); ctx.closePath(); ctx.fill();
+}
+function drawStadiumBehind() {
+  const t = curStad(), day = WX.time === 'day', HZ2 = bHZ();
+  ctx.fillStyle = FIELD.apron; ctx.fillRect(0, HZ2, W, H - HZ2);
+  const pat = crowdPattern(), near = camX - BK + 1.2, FAR = 150, Y0 = TY0 - 1, Y1 = TY1 + 1, OUT = 30, UP = 26;
+  // the far end: a big bowl of fans behind the end zone, the school's color across the top
+  quad(proj(FAR, Y0 - OUT, 0), proj(FAR, Y1 + OUT, 0), proj(FAR + 30, Y1 + OUT, UP), proj(FAR + 30, Y0 - OUT, UP), pat);
+  quad(proj(TX1 + 1, Y0, 0), proj(TX1 + 1, Y1, 0), proj(FAR, Y1 + OUT, 0), proj(FAR, Y0 - OUT, 0), '#2c3036');
+  quad(proj(TX1 + 1, Y0, 0), proj(TX1 + 1, Y1, 0), proj(TX1 + 22, Y1, UP * .8), proj(TX1 + 22, Y0, UP * .8), pat);
+  const fa = proj(TX1 + 22, Y0, UP * .8), fb = proj(TX1 + 22, Y1, UP * .8), fc = proj(TX1 + 22, Y1, UP * .8 + 2.4), fd = proj(TX1 + 22, Y0, UP * .8 + 2.4);
+  quad(fa, fb, fc, fd, t.c1);
+  if (!isNaN(fa.sx)) {
+    ctx.fillStyle = lightCol(t.c1) ? '#111' : '#fff'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    const fs = Math.max(8, (fa.sy - fd.sy) * .7); ctx.font = `400 ${fs}px ${SLAB}`;
+    ctx.fillText(t.st.toUpperCase(), (fa.sx + fb.sx) / 2, (fa.sy + fd.sy) / 2, (fb.sx - fa.sx) * .9);
+  }
+  // both sidelines: stands rising away from the field, a colored wall at the bottom
+  for (const [y, yo] of [[Y0, Y0 - OUT], [Y1, Y1 + OUT]]) {
+    quad(proj(near, y, 0), proj(FAR, y, 0), proj(FAR, yo, UP), proj(near, yo, UP), pat);
+    quad(proj(near, y, 0), proj(FAR, y, 0), proj(FAR, y, 1.4), proj(near, y, 1.4), t.c1);
+  }
+  // light towers on the rim at night
+  if (!day) for (const x of [30, 60, 90]) for (const y of [Y0 - OUT, Y1 + OUT]) {
+    const q = proj(x, y, UP + 4); if (isNaN(q.sx)) continue;
+    const gl = ctx.createRadialGradient(q.sx, q.sy, 0, q.sx, q.sy, 6 * q.k);
+    gl.addColorStop(0, 'rgba(255,250,225,.55)'); gl.addColorStop(1, 'rgba(255,250,225,0)');
+    ctx.fillStyle = gl; ctx.fillRect(q.sx - 6 * q.k, q.sy - 6 * q.k, 12 * q.k, 12 * q.k);
+    ctx.fillStyle = '#fffbe8'; ctx.fillRect(q.sx - 1.5 * q.k, q.sy - .5 * q.k, 3 * q.k, 1 * q.k);
+  }
+}
 let fieldTex = null, logoArt = null;
 function buildFieldTex() {
   const c = document.createElement('canvas');
@@ -5856,6 +5941,7 @@ function buildFieldTex() {
 
 function drawGround() {
   if (!fieldTex) return;
+  if (CAM === 'behind') return drawGroundBehind();
   if (CAM === 'bird') {                       // straight overhead: the turf is one flat picture
     const k = birdK(), t = proj(0, TY0).sy, b = proj(0, TY1).sy;
     const xa = Math.max(TX0, camX - W / 2 / k), xb = Math.min(TX1, camX + W / 2 / k);
@@ -5914,6 +6000,7 @@ function drawField() {
   else if (gray) { sky.addColorStop(0, '#8e99a4'); sky.addColorStop(.6, '#b8c2cc'); sky.addColorStop(1, '#c9d0d6'); }
   else { sky.addColorStop(0, '#5b97d6'); sky.addColorStop(.6, '#9cc7ee'); sky.addColorStop(1, '#cfe6f7'); }
   ctx.fillStyle = sky; ctx.fillRect(0, 0, W, H);
+  if (CAM === 'behind') { drawStadiumBehind(); drawGround(); return; }
   // tree line
   if (CAM !== 'bird') drawBackdrop(day, gray, performance.now() / 1000);
   const back = proj(0, -34);
@@ -6227,6 +6314,7 @@ function limb(a, b, w0, w1, color, k, bulge = .14) {
 }
 
 function drawPlayer(e, col, ring, hasBall) {
+  if (CAM === "behind" && e.x - camX + BK < 1.5) return;          // behind the camera
   const PLAYER_SCALE = 1.06;    // a little taller (1.3 was 7 feet)
   const big = e.role === "ol" || e.role === "dl";   // linemen on both sides are the big, bulky men on the field
   // body build: linemen are wide all over; everyone else has the athletic V shape
@@ -6745,6 +6833,7 @@ function shade(col, amt) {
 // the last frame, and the laces roll around it. Works for live play, replays and the online friend's screen.
 let BALL_PREV = null;
 function drawBall(x, y, h, shadow, still) {   // still: "tee" (standing on the kicking tee) or "ground" (lying dead on the turf), no spin
+  if (CAM === "behind" && x - camX + BK < 1.5) return;
   const p = proj(x, y, h), k = p.k, now = performance.now();
   if (still === "tee") { const g = proj(x, y); ctx.fillStyle = '#ff7a1a'; ctx.beginPath(); ctx.moveTo(g.sx - .18 * g.k, g.sy); ctx.lineTo(g.sx + .18 * g.k, g.sy); ctx.lineTo(g.sx + .07 * g.k, g.sy - .3 * g.k); ctx.lineTo(g.sx - .07 * g.k, g.sy - .3 * g.k); ctx.closePath(); ctx.fill(); }   // kicking tee
   if (shadow) { const g = proj(x, y); ctx.fillStyle = 'rgba(0,0,0,.35)'; ctx.beginPath(); ctx.ellipse(g.sx, g.sy, .4 * k, .14 * k, 0, 0, 7); ctx.fill(); }
@@ -6787,7 +6876,7 @@ function draw() {
     ctx.beginPath(); ctx.ellipse(t.sx, t.sy, .9 * t.k, .32 * t.k, 0, 0, 7); ctx.stroke();
   }
   const holder = P.ball || P.kick ? null : (P.carrier || P.qb);
-  const all = P.def.map(d => [d, COL.cpu]).concat(P.off.map(o => [o, COL.you])).sort((a, b) => a[0].y - b[0].y);
+  const all = P.def.map(d => [d, COL.cpu]).concat(P.off.map(o => [o, COL.you])).sort((a, b) => CAM === 'behind' ? b[0].x - a[0].x : a[0].y - b[0].y);
   for (const [e, col] of all) {
     drawPlayer(e, col, G.phase === 'live' && (e === P.carrier || (P.ball && !P.ball.pitch && e === P.ball.rec && myOff()) || ((TWO || NET.on || aiOff()) && e === P.p2 && '#ffd54a') || (G.rtg && e.rtgMe && '#ffd54a')), e === holder);   // yellow ring: player 2's defender
   }
@@ -7041,6 +7130,7 @@ function frame(now) {
   if (G && G.flag) { target = FLAG_X; if (G.flag.plant > .2) camZoom += (1.3 - camZoom) * Math.min(1, dt * 1.5); }   // watch the flag go in
   target = clamp(target, 6, 114);
   camX += (target - camX) * Math.min(1, dt * 6);
+  if (CAM === 'behind') { const f = P && (P.carrier || (P.ball && P.ball.to) || P.qb); const ty = f ? MID + (f.y - MID) * .7 : MID; camY += (ty - camY) * Math.min(1, dt * 3); }
   // camera jolt on big hits
   camShake *= Math.exp(-dt * 7);
   const shake = camShake > .02 ? (Math.random() - .5) * camShake : 0;
