@@ -342,8 +342,9 @@ function newGame(diff, opts = {}) {
         opp, oppRank, myRank, title, season, rival, stats: { passYds: 0, passTD: 0, rushYds: 0, rushTD: 0 }, stickers: 0 };
   if (opts.online) { G.off = 'host'; G.opp = NET.them; G.oppRank = G.myRank = null; G.title = ''; G.ptsSeen = 0; SWAPKIT = false; NET.gLast = null; NET.over = false; }
   if (opts.oppTeam) {                         // the overalls decide how each side plays: 80 is normal, 95 is a powerhouse, 60 is overmatched
-    const a = teamRate(myName()), b = teamRate(opts.oppTeam), f = v => clamp(1 + (v - 80) * .007, .82, 1.14);
-    G.rate = { mo: f(a.off), md: f(a.def), oo: f(b.off), od: f(b.def) };
+    const a = teamRate(myName()), b = teamRate(opts.oppTeam), f = v => clamp(1 + (v - 80) * .011, .74, 1.24);
+    const gap = clamp((a.ovr - b.ovr) * .005, -.12, .12);   // the better team gets an extra edge on top (his call): a big favorite should feel it
+    G.rate = { mo: f(a.off) * (1 + gap), md: f(a.def) * (1 + gap), oo: f(b.off) * (1 - gap), od: f(b.def) * (1 - gap) };
   }
   renderBook();
   if (opts.rtg) { G.rtg = RTG.pos; G.rtgStats = { yds: 0, td: 0, rec: 0, att: 0, comp: 0 }; }
@@ -5936,11 +5937,34 @@ function drawEmblem(g, t, cx, cy, size) {
   g.save(); g.translate(cx, cy); g.scale(size / 100, size / 100); g.translate(-50, -50);
   g.lineJoin = 'round'; g.lineCap = 'round';
   const edge = lightCol(t.c1) && lightCol(c2) ? '#141414' : shade(t.c1, -.55);
+  // a soft drop shadow under the whole badge so it sits up off the background
+  g.save(); g.shadowColor = 'rgba(0,0,0,.45)'; g.shadowBlur = 7; g.shadowOffsetY = 3; g.strokeStyle = edge; g.lineWidth = 13; parts.forEach((p, i) => { if (!p[3]) g.stroke(P[i]); }); g.restore();
   for (const [w, c] of [[13, edge], [8, '#ffffff']]) { g.strokeStyle = c; g.lineWidth = w; parts.forEach((p, i) => { if (!p[3]) g.stroke(P[i]); }); }
+  const furry = /^(cat|dog|wolf|bear|boar|horns|ram|horse|owl|bird)$/.test(kind);
+  let seed = 7; const rr = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   parts.forEach((p, i) => {
     if (p[3]) { g.strokeStyle = col(p[1]); g.lineWidth = p[3]; g.stroke(P[i]); return; }
-    g.fillStyle = col(p[1]); g.fill(P[i], p[2] ? 'evenodd' : 'nonzero');
+    const rule = p[2] ? 'evenodd' : 'nonzero', base = col(p[1]);
+    g.fillStyle = base; g.fill(P[i], rule);
+    // shading: lit from the upper left, rounding off into shadow at the lower right, like a real 3-D shape
+    g.save(); g.clip(P[i], rule);
+    const sg = g.createRadialGradient(34, 24, 4, 50, 52, 78);
+    sg.addColorStop(0, 'rgba(255,255,255,.38)'); sg.addColorStop(.4, 'rgba(255,255,255,.04)'); sg.addColorStop(.72, 'rgba(0,0,0,.12)'); sg.addColorStop(1, 'rgba(0,0,0,.42)');
+    g.fillStyle = sg; g.fillRect(-10, -10, 120, 120);
+    if (furry && p[1] !== 'D' && p[1] !== 'W') {                     // fur or feathers: fine strokes fanning out from the middle of the face
+      g.lineWidth = .9; g.lineCap = 'round';
+      for (let j = 0; j < 260; j++) {
+        const x = rr() * 100, y = rr() * 100, a = Math.atan2(y - 54, x - 50) + (rr() - .5) * .5, L = 2.5 + rr() * 4.5;
+        g.strokeStyle = j % 3 ? 'rgba(0,0,0,.16)' : 'rgba(255,255,255,.2)';
+        g.beginPath(); g.moveTo(x, y); g.lineTo(x + Math.cos(a) * L, y + Math.sin(a) * L); g.stroke();
+      }
+    }
+    g.restore();
   });
+  // a glossy sheen across the top, like a finished logo
+  g.save();
+  const gl = g.createLinearGradient(0, 8, 0, 48); gl.addColorStop(0, 'rgba(255,255,255,.22)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+  const all = new Path2D(); parts.forEach((p, i) => { if (!p[3]) all.addPath(P[i]); }); g.clip(all); g.fillStyle = gl; g.beginPath(); g.ellipse(46, 20, 44, 26, -.2, 0, 7); g.fill(); g.restore();
   if (kind === 'shield') {
     g.font = `400 ${t.ab.length > 3 ? 20 : 30}px ${SLAB}`; g.textAlign = 'center'; g.textBaseline = 'middle';
     const sx = Math.min(1, 44 / g.measureText(t.ab).width); g.save(); g.translate(50, 50); g.scale(sx, 1);
@@ -5949,7 +5973,7 @@ function drawEmblem(g, t, cx, cy, size) {
   g.restore();
 }
 const EMB_URL = {};
-const emblemURL = t => EMB_URL[t.n] || (EMB_URL[t.n] = (() => { const c = document.createElement('canvas'); c.width = c.height = 96; drawEmblem(c.getContext('2d'), t, 48, 48, 80); return c.toDataURL(); })());
+const emblemURL = t => EMB_URL[t.n] || (EMB_URL[t.n] = (() => { const c = document.createElement('canvas'); c.width = c.height = 192; drawEmblem(c.getContext('2d'), t, 96, 96, 160); return c.toDataURL(); })());
 // ---------- customize uniforms: jersey, helmet and pants, but only in the school's own colors ----------
 let KITS = {};
 try { KITS = JSON.parse(localStorage.getItem('fourth-and-long-kits') || '{}') || {}; } catch (_) { KITS = {}; }
