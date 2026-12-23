@@ -6,6 +6,26 @@
 <meta name="apple-mobile-web-app-capable" content="yes">
 <script>window.FORCE_TOUCH = true;</script>
 <style>body{margin:0}:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body.menu .book { display: none; }   /* no playbook on the menus, only in a game */
+/* TV-style score bar: each team's block in its colors with its emblem, the clock and the down in the black middle */
+.board{gap:0;padding:0;background:#17191e;border:none;border-radius:6px;overflow:hidden;box-shadow:0 3px 12px rgba(0,0,0,.35)}
+.board .team{position:relative;align-items:center;gap:10px;height:56px;padding:0 0 0 14px;background:var(--tc,#3a3f47);color:var(--tt,#fff);overflow:hidden}
+.board .team.cpu{padding:0 14px 0 0}
+.board .team::before{content:attr(data-ab);position:absolute;left:-6px;top:50%;transform:translateY(-50%) skewX(-12deg);font-family:var(--display);font-weight:900;font-size:58px;letter-spacing:-.02em;opacity:.13;white-space:nowrap;pointer-events:none}
+.board .team.cpu::before{left:auto;right:-6px}
+.board .tn{display:flex;flex-direction:column;min-width:0;flex:1;position:relative;line-height:1.1}
+.board .team.cpu .tn{text-align:right}
+.board .tname{color:inherit !important;font-size:16px}
+.board .masc{font-size:12px;font-weight:600;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.board .emb{width:40px;height:40px;flex:none;position:relative;filter:drop-shadow(0 1px 2px rgba(0,0,0,.4))}
+.board .pts{position:relative;align-self:stretch;display:flex;align-items:center;justify-content:center;min-width:58px;padding:0 6px;font-size:34px;border-left:2px solid rgba(255,255,255,.25)}
+.board .team.cpu .pts{border-left:none;border-right:2px solid rgba(255,255,255,.25)}
+.board .team.poss .pts::after{content:'';position:absolute;bottom:3px;left:50%;margin-left:-6px;border:6px solid transparent;border-bottom-color:currentColor}
+.board .mid{display:flex;align-items:center;gap:12px;padding:0 14px;color:#fff;height:56px}
+.board .clock{font-size:20px;color:#fff}
+.board .clock .q{color:#fff;opacity:.8}
+.board .dd{background:#fff;color:#111;font-weight:800;font-size:14px;padding:5px 14px;border-radius:3px;text-transform:uppercase;letter-spacing:.03em}
+@media (max-width:720px){.board .masc,.board .emb{display:none}.board .team{height:48px;padding-left:8px}.board .team.cpu{padding-right:8px}.board .mid{height:48px;gap:6px;padding:0 6px;flex-direction:column;justify-content:center}.board .pts{min-width:40px;font-size:26px}.board .dd{font-size:11px;padding:2px 8px}.board .clock{font-size:15px}.board .tname{font-size:13px}}
+@media (orientation:landscape) and (max-height:600px){body.mobile .board{padding:0}body.mobile .board .team,body.mobile .board .mid{height:40px}body.mobile .board .masc{display:none}body.mobile .board .emb{width:28px;height:28px}body.mobile .board .mid{flex-direction:row}}
 </style>
 </head>
 <body>
@@ -213,12 +233,12 @@ body.mobile.online .netbar,body.mobile.menu .netbar{display:flex}
     <span class="netst" id="netSt" role="status"></span>
   </div>
   <header class="board">
-    <div class="team you"><span class="tname" id="nYou">Bullard</span><span class="pts" id="sYou">0</span></div>
+    <div class="team you" id="tYou"><span class="tn"><span class="tname" id="nYou">Bullard</span><span class="masc" id="mYou"></span></span><img class="emb" id="eYou" alt="" hidden><span class="pts" id="sYou">0</span></div>
     <div class="mid">
       <div class="clock"><span class="q" id="qtr">Q1</span><span id="clk">4:00</span></div>
       <div class="dd" id="dd">Kickoff</div>
     </div>
-    <div class="team cpu"><span class="pts" id="sCpu">0</span><span class="tname" id="nCpu">Visitors</span></div>
+    <div class="team cpu" id="tCpu"><span class="pts" id="sCpu">0</span><img class="emb" id="eCpu" alt="" hidden><span class="tn"><span class="tname" id="nCpu">Visitors</span><span class="masc" id="mCpu"></span></span></div>
   </header>
   <div class="stage" id="stage">
     <canvas id="cv" aria-label="Football field"></canvas>
@@ -414,6 +434,7 @@ function spotName(x) {
 const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
 function updateHUD() {
   if (!G) return;
+  paintBoard();
   if ((NET.on && NET.host) || G.vsLive) {          // online or live defense: Bullard (the host) on the left always; the dot shows who has the ball
     const h = G.off === 'host' ? G.you : G.cpu, g = G.off === 'host' ? G.cpu : G.you;
     $('sYou').textContent = h; $('sCpu').textContent = g;
@@ -1315,7 +1336,8 @@ function kickFG(xpDist) {
     powSpd: 2.4 + (G.diff === 'hard' ? .4 : 0),
     need: clamp((d - 12) / (52 + leg * 2.5), .15, 1),            // how much leg this distance takes
     spread: 2.6 + d * .12 - leg * .15,                             // how far off a bad aim sends it at the posts
-    wob: wx * .06
+    wob: wx * .06,
+    wind: Math.round(rnd(0, 6) + wx * 8), windDir: Math.random() < .5 ? -1 : 1
   };
   G.phase = 'fgkick'; renderRail(true);
 }
@@ -1332,7 +1354,7 @@ function fgPress() {
   else if (f.stage === 'pow') {
     f.pow = .5 - .5 * Math.cos(t * f.powSpd);
     f.stage = 'fly'; f.t0 = now;
-    const off = (f.aim + rnd(-f.wob, f.wob)) * f.spread;            // where it crosses the goal line, sideways
+    const off = (f.aim + rnd(-f.wob, f.wob)) * f.spread + f.windDir * f.wind * .05 * (f.d / 30);   // the wind pushes it a bit            // where it crosses the goal line, sideways
     f.short = f.pow < f.need;
     f.good = !f.short && Math.abs(off) < 3.0;                        // uprights are 6.2 yards apart
     f.off = off;
@@ -1352,6 +1374,42 @@ function fgFinish() {
   if (f.good) { G.you += 3; finish(`${f.d}-yard field goal is good! +3`, 6, 25); }
   else finish(`${f.d}-yard field goal is no good${f.short ? ': short' : f.off < 0 ? ': wide left' : ': wide right'}.`, 6, clamp(Math.round(117 - G.los), 20, 99));
 }
+let fgStandsC = null, fgStandsK = '';
+function fgStands(FS, day) {
+  const key = [FS.n, W, H, day].join('|'); if (fgStandsC && fgStandsK === key) return fgStandsC;
+  const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(W)); c.height = Math.max(1, Math.round(H * .36) + 2);
+  const g = c.getContext('2d'), HOR = H * .36, top = H * .03;
+  g.fillStyle = day ? '#8fb8de' : '#05070c'; g.fillRect(0, 0, c.width, top + 4);
+  g.fillStyle = day ? '#6f767c' : '#2a2e33'; g.fillRect(0, top, c.width, HOR - top);
+  const tiers = [[top + 2, HOR * .46], [HOR * .5, HOR - H * .045]];   // upper deck and lower bowl, a concourse between
+  const shirt = i => { const r = (Math.sin(i * 12.9898) * 43758.5453) % 1, v = Math.abs(r); return v < .55 ? FS.c1 : v < .72 ? '#f2f2f2' : v < .84 ? (colDist(FS.c1, FS.c2) > 60 ? FS.c2 : '#dcdcdc') : v < .93 ? '#3b3f46' : '#c9a27e'; };
+  let n = 0;
+  for (const [y0, y1] of tiers) {
+    const rows = Math.max(4, Math.round((y1 - y0) / 7)), rh = (y1 - y0) / rows;
+    for (let r = 0; r < rows; r++) {
+      const y = y0 + r * rh, fw = Math.max(3, rh * .62);
+      g.fillStyle = 'rgba(0,0,0,.18)'; g.fillRect(0, y + rh * .8, c.width, rh * .2);   // the step of each row
+      for (let x = (r % 2) * fw * .5; x < c.width; x += fw * 1.05) {
+        const sec = (x / c.width) * 7 % 1; if (sec < .04) continue;        // aisles between the sections
+        n++; if (Math.abs(Math.sin(n * 7.13)) < .06) continue;              // an empty seat here and there
+        g.fillStyle = shirt(n); g.fillRect(x, y + rh * .32, fw * .9, rh * .55);
+        g.fillStyle = SKIN[n % SKIN.length]; g.beginPath(); g.arc(x + fw * .45, y + rh * .22, fw * .27, 0, 7); g.fill();
+        if (n % 9 === 0) { g.fillStyle = FS.c1; g.fillRect(x + fw * .15, y + rh * .04, fw * .6, fw * .2); }   // a school cap
+      }
+    }
+  }
+  g.fillStyle = shade(FS.c1, -.3); g.fillRect(0, HOR * .46, c.width, HOR * .04);   // the concourse rail in the school color
+  const tw2 = Math.min(W * .12, 110); g.fillStyle = '#16181b'; g.fillRect(W / 2 - tw2 / 2, HOR - H * .095, tw2, H * .05);   // the tunnel
+  g.fillStyle = FS.c1; g.fillRect(W / 2 - tw2 / 2, HOR - H * .115, tw2, H * .022);
+  g.fillStyle = FS.c1; g.fillRect(0, HOR - H * .045, c.width, H * .045);                       // the wall around the field
+  for (let x = 6, i = 0; x < c.width - 40; x += Math.max(70, W / 9), i++) {                     // padded panels with the school's letters
+    const pw = Math.max(60, W / 9) - 10; g.fillStyle = i % 2 ? '#f2f2f2' : shade(FS.c1, -.25); g.fillRect(x, HOR - H * .04, pw, H * .033);
+    g.fillStyle = i % 2 ? FS.c1 : '#ffffff'; g.font = `800 ${Math.round(H * .022)}px ${FONT}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(i % 2 ? FS.ab : FS.m.toUpperCase(), x + pw / 2, HOR - H * .0235, pw - 6);
+  }
+  if (!day) { g.fillStyle = 'rgba(0,0,10,.25)'; g.fillRect(0, top, c.width, HOR - top); }
+  fgStandsC = c; fgStandsK = key; return c;
+}
 function drawFGKick() {
   const f = FGK; if (!f) return;
   const now = performance.now(), t = (now - f.t0) / 1000;
@@ -1361,16 +1419,42 @@ function drawFGKick() {
   const sky = ctx.createLinearGradient(0, 0, 0, HOR);
   sky.addColorStop(0, day ? '#5b97d6' : '#03050a'); sky.addColorStop(1, day ? '#cfe6f7' : '#0b140f');
   ctx.fillStyle = sky; ctx.fillRect(0, 0, W, HOR + 2);
-  // stands behind the end zone, then the field running away from you
-  ctx.fillStyle = day ? '#7d868d' : '#2a2f33'; ctx.fillRect(0, HOR - H * .06, W, H * .06);
-  for (let i = 0; i < 160; i++) { ctx.fillStyle = ['#c22', '#fff', '#2448b4', '#d9b38c'][i % 4]; ctx.fillRect((i * 97 % 1000) / 1000 * W, HOR - H * .055 + (i * 37 % 5) * H * .01, 2, 3); }
-  ctx.fillStyle = day ? '#3f8f3a' : '#1f4a22'; ctx.fillRect(0, HOR, W, H - HOR);
+  // big stands behind the end zone packed with fans in the home colors, then the wall and the field
+  const FS = fieldStad();
+  ctx.drawImage(fgStands(FS, day), 0, 0);
+  ctx.fillStyle = FIELD.apron; ctx.fillRect(0, HOR, W, H - HOR);
   const quad = (x0, x1, z0, z1, col) => { const a = S(x0, z0), b = S(x1, z0), c = S(x1, z1), d = S(x0, z1); ctx.fillStyle = col; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.lineTo(c.x, c.y); ctx.lineTo(d.x, d.y); ctx.closePath(); ctx.fill(); };
-  quad(-26.7, 26.7, 0, ZP + 1, day ? '#45a23f' : '#24602a');
-  quad(-26.7, 26.7, ZP - 10, ZP, '#2141a0');                          // the end zone
+  for (let z = 0; z < ZP - 10; z += 5) quad(-26.7, 26.7, z, Math.min(ZP - 10, z + 5), (Math.floor((ZP - 10 - z) / 5) % 2) ? FIELD.turfA : FIELD.turfB);   // mowed stripes
+  if (!day) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.fillRect(0, HOR, W, H - HOR); }
+  quad(-26.7, 26.7, ZP - 10, ZP, FS.c1);                              // the end zone in the school's color
+  quad(-26.7, 26.7, ZP, ZP + 1.2, FIELD.apron);
+  {                                                                   // the school's name painted across it
+    const a = S(0, ZP - 8.6), b = S(0, ZP - 1.4), L = S(-22, ZP - 5), R = S(22, ZP - 5), word = FS.m.toUpperCase();
+    ctx.save(); ctx.translate(W / 2, (a.y + b.y) / 2); ctx.scale(1, Math.max(.05, (a.y - b.y) / ((R.x - L.x) / Math.max(4, word.length) * 1.3)));
+    const fsz = (R.x - L.x) / Math.max(4, word.length) * 1.3; ctx.font = `900 ${fsz}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.lineWidth = fsz * .08; ctx.strokeStyle = colDist(FS.c2, FS.c1) > 60 ? FS.c2 : '#111111'; ctx.strokeText(word, 0, 0, R.x - L.x); ctx.fillStyle = '#f4f4f4'; ctx.fillText(word, 0, 0, R.x - L.x);
+    ctx.restore(); ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  }
   ctx.strokeStyle = 'rgba(255,255,255,.85)';
   for (let z = ZP - 10; z > 0; z -= 5) { const a = S(-26.7, z), b = S(26.7, z); ctx.lineWidth = Math.max(1, a.s * .12); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
   for (const x of [-26.7, 26.7]) { const a = S(x, 0), b = S(x, ZP); ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+  for (let z = ZP - 11; z > 0; z--) for (const x of [-6.67, 6.67, -25.7, 25.7]) {   // hash marks and the sideline ticks every yard
+    const a = S(x - .45, z), b = S(x + .45, z); ctx.lineWidth = Math.max(1, a.s * .1); ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+  }
+  const ref = (x, z, armsUp) => {                                     // an official: striped shirt, black pants, white cap
+    const g = S(x, z), s = g.s; if (s < 1) return;
+    ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(g.x, g.y, .3 * s, .07 * s, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = '#111'; ctx.fillRect(g.x - .17 * s, g.y - .95 * s, .14 * s, .95 * s); ctx.fillRect(g.x + .03 * s, g.y - .95 * s, .14 * s, .95 * s);
+    ctx.fillStyle = '#f4f4f4'; ctx.fillRect(g.x - .22 * s, g.y - 1.6 * s, .44 * s, .68 * s);
+    ctx.fillStyle = '#111'; for (let i = 0; i < 4; i++) ctx.fillRect(g.x - .2 * s + i * .12 * s, g.y - 1.6 * s, .05 * s, .68 * s);
+    ctx.strokeStyle = '#f4f4f4'; ctx.lineWidth = Math.max(1, .1 * s); ctx.lineCap = 'round'; ctx.beginPath();
+    for (const sd of [-1, 1]) { ctx.moveTo(g.x + sd * .2 * s, g.y - 1.52 * s); ctx.lineTo(g.x + sd * (armsUp ? .3 : .26) * s, g.y - (armsUp ? 2.35 : 1.0) * s); }
+    ctx.stroke(); ctx.lineCap = 'butt';
+    ctx.fillStyle = SKIN[Math.abs(Math.round(x * 3)) % SKIN.length]; ctx.beginPath(); ctx.arc(g.x, g.y - 1.75 * s, .13 * s, 0, 7); ctx.fill();
+    ctx.fillStyle = '#fafafa'; ctx.beginPath(); ctx.ellipse(g.x, g.y - 1.84 * s, .14 * s, .07 * s, 0, Math.PI, 0); ctx.fill();
+  };
+  const signal = f.stage === 'fly' && t > 1.35 * f.reach && f.good;   // both arms up: it's good
+  ref(-4.3, ZP + .4, signal); ref(4.3, ZP + .4, signal); ref(2.2, 15.5, false);
   // goalposts: yellow, crossbar 3.3 yds up, uprights 6.2 yds apart
   const gp = (x, h) => S(x, ZP, h);
   ctx.strokeStyle = '#ffd200'; ctx.lineCap = 'round';
@@ -1547,20 +1631,36 @@ function drawFGKick() {
     ctx.fillStyle = f.stage === 'aim' ? 'rgba(255,255,255,.9)' : 'rgba(255,213,74,.95)';
     for (let i = 1; i <= 14; i++) { const u = i / 14, z = 4.2 + (ZP - 4.2) * u, q = S(.15 + aimNow * f.spread * u, z, .25 + Math.sin(Math.PI * u * .8) * (4 + f.d * .14) + u * 2.5); ctx.beginPath(); ctx.arc(q.x, q.y, Math.max(1.5, q.s * .12), 0, 7); ctx.fill(); }
   }
-  // meters: aim along the bottom (green = between the uprights), power up the right side (line = what this kick needs)
-  const mw = Math.min(W * .6, 420), mx = W / 2 - mw / 2, my = H - 46;
-  ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(mx - 6, my - 8, mw + 12, 30);
-  ctx.fillStyle = '#c0392b'; ctx.fillRect(mx, my, mw, 14);
-  const ok = Math.min(1, 3.0 / f.spread);
-  ctx.fillStyle = '#2ecc71'; ctx.fillRect(mx + mw / 2 - ok * mw / 2, my, ok * mw, 14);
-  const ax = mx + mw / 2 + aimNow * mw / 2;
-  ctx.fillStyle = '#fff'; ctx.fillRect(ax - 3, my - 6, 6, 26);
-  const ph = Math.min(H * .5, 260), px = W - 52, py = H / 2 - ph / 2;
   const powNow = f.stage === 'pow' ? .5 - .5 * Math.cos(t * f.powSpd) : f.stage === 'fly' ? f.pow : 0;
-  ctx.fillStyle = 'rgba(0,0,0,.55)'; ctx.fillRect(px - 8, py - 8, 36, ph + 16);
-  const pg = ctx.createLinearGradient(0, py + ph, 0, py); pg.addColorStop(0, '#2ecc71'); pg.addColorStop(.6, '#f1c40f'); pg.addColorStop(1, '#e74c3c');
-  ctx.fillStyle = pg; ctx.fillRect(px, py + ph * (1 - powNow), 20, ph * powNow);
-  ctx.fillStyle = '#fff'; ctx.fillRect(px - 8, py + ph * (1 - f.need) - 1.5, 36, 3);
+  if (f.stage !== 'fly' || t < .6) {                                  // power: a curved meter beside the kicker, green to red, the tick is what this kick needs
+    const kp = S(-.9, 2.6), R = clamp(kp.s * 1.2, 34, 90), cx = kp.x + R * 1.25, cy = kp.y - R * .15, A0 = Math.PI * 1.1, A1 = Math.PI * 1.9;
+    const ag = ctx.createLinearGradient(cx - R, 0, cx + R, 0); ag.addColorStop(0, '#2ecc71'); ag.addColorStop(.55, '#f1c40f'); ag.addColorStop(1, '#e74c3c');
+    ctx.lineCap = 'butt'; ctx.strokeStyle = 'rgba(0,0,0,.55)'; ctx.lineWidth = R * .32; ctx.beginPath(); ctx.arc(cx, cy, R, A0, A1); ctx.stroke();
+    ctx.strokeStyle = ag; ctx.lineWidth = R * .22; ctx.beginPath(); ctx.arc(cx, cy, R, A0, A1); ctx.stroke();
+    const at = v => A0 + (A1 - A0) * v, tick = (v, col, w, len) => { const a = at(v); ctx.strokeStyle = col; ctx.lineWidth = w; ctx.beginPath(); ctx.moveTo(cx + Math.cos(a) * (R - len), cy + Math.sin(a) * (R - len)); ctx.lineTo(cx + Math.cos(a) * (R + len), cy + Math.sin(a) * (R + len)); ctx.stroke(); };
+    tick(f.need, '#ffffff', 3, R * .2);
+    if (f.stage !== 'aim') tick(powNow, '#111111', 4, R * .26);
+    ctx.strokeStyle = 'rgba(46,204,113,.9)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(kp.x, kp.y, R * .45, R * .14, 0, 0, 7); ctx.stroke();   // ring at his feet
+  }
+  {                                                                   // the kick panel on the right: kind of kick, wind, aim meter, distance
+    const pw = clamp(W * .2, 150, 210), ph2 = 150, px = W - pw - 14, py = H * .5 - ph2 / 2, ok = Math.min(1, 3.0 / f.spread);
+    ctx.fillStyle = 'rgba(28,30,36,.88)'; ctx.fillRect(px, py, pw, ph2);
+    ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(px, py + 30, pw, 1); ctx.fillRect(px, py + 56, pw, 1);
+    ctx.fillStyle = '#fff'; ctx.textBaseline = 'middle'; ctx.textAlign = 'center'; ctx.font = `800 16px ${FONT}`;
+    ctx.fillText(f.xp ? 'PAT' : 'FIELD GOAL', px + pw / 2, py + 16);
+    ctx.font = `700 13px ${FONT}`; ctx.textAlign = 'left'; ctx.fillText('WIND', px + 10, py + 43);
+    ctx.textAlign = 'right'; ctx.fillText(`${f.wind ? (f.windDir < 0 ? '◄ ' : '► ') : ''}${f.wind} MPH`, px + pw - 10, py + 43);
+    ctx.textAlign = 'center'; ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.fillText('AIM KICK', px + pw / 2, py + 72);
+    const bw = pw - 24, bx2 = px + 12, by = py + 86;
+    ctx.fillStyle = '#c0392b'; ctx.fillRect(bx2, by, bw, 12);
+    ctx.fillStyle = '#2ecc71'; ctx.fillRect(bx2 + bw / 2 - ok * bw / 2, by, ok * bw, 12);
+    ctx.fillStyle = '#fff'; ctx.fillRect(bx2 + bw / 2 + aimNow * bw / 2 - 2.5, by - 5, 5, 22);
+    ctx.fillStyle = '#26292f'; ctx.fillRect(px, py + ph2 - 32, pw, 32);
+    ctx.fillStyle = FS.c1; ctx.fillRect(px + pw * .62, py + ph2 - 32, pw * .38, 32);
+    ctx.fillStyle = '#fff'; ctx.textAlign = 'left'; ctx.font = `800 13px ${FONT}`; ctx.fillText(`${f.d} YARD ${f.xp ? 'PAT' : 'FG'}`, px + 10, py + ph2 - 16);
+    ctx.fillStyle = lightCol(FS.c1) ? '#111' : '#fff'; ctx.textAlign = 'center'; ctx.fillText(FS.ab, px + pw * .81, py + ph2 - 16, pw * .34);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
+  }
   ctx.font = `700 ${Math.max(14, H * .03)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   ctx.fillStyle = '#fff'; ctx.strokeStyle = 'rgba(0,0,0,.7)'; ctx.lineWidth = 4;
   const tip = f.stage === 'aim' ? `${f.xp ? 'Extra point' : f.d + '-yard try'}. ${TOUCH ? 'Tap' : 'Press Space'} to set the aim (stop in the green)`
@@ -4047,6 +4147,7 @@ function startScreen() {
   };
 }
 function updateHUDIdle() {
+  paintBoard();
   $('sYou').textContent = 0; $('sCpu').textContent = 0; $('qtr').textContent = 'Q1';
   $('nYou').textContent = myName(); $('nCpu').textContent = 'Visitors';
   $('clk').textContent = fmt(QLEN); $('dd').textContent = 'Kickoff';
@@ -4614,7 +4715,7 @@ function rtgFinish(won) {
   RTG.yds = (RTG.yds || 0) + st.yds; RTG.td = (RTG.td || 0) + st.td; RTG.rec = (RTG.rec || 0) + st.rec;
   if (RTG.v2) {
     // upgrade points: a little for showing up, more for a big game (about one upgrade a game, slower as you get better)
-    const gain = clamp(1 + Math.floor(st.yds / (RTG.pos === "qb" ? 160 : 80)) + Math.floor(st.td / 2) + (won ? 1 : 0), 1, 4);   // fewer points (his ask): 1-2 most games, 4 at most
+    const gain = clamp(2 + Math.floor(st.yds / (RTG.pos === "qb" ? 110 : 55)) + st.td + (won ? 1 : 0), 2, 7);   // 2 for showing up, up to 7 for a huge game (his call): 1-2 most games, 4 at most
     RTG.pts = (RTG.pts || 0) + gain; G.rtgGain = gain;
     const g = RTG.sched[RTG.week]; if (g) g.res = `${won ? 'W' : 'L'} ${G.you}-${G.cpu}`;
     RTG.week++;
@@ -5690,6 +5791,19 @@ function teamRate(n) {
 }
 const myName = () => curStad().n;
 const stadByName = n => STADIUMS.find(t => t.n === n);
+// TV score bar: your school on the left, the other team on the right, each in its colors with its emblem
+function paintBoard() {
+  const me = curStad(), op = (G && (OPP_CUR || stadByName(G.opp))) || null;
+  const side = (id, t, fall) => {
+    const el = $('t' + id), img = $('e' + id), m = $('m' + id); if (!el) return;
+    const c = t ? t.c1 : fall; el.style.setProperty('--tc', c); el.style.setProperty('--tt', lightCol(c) ? '#111111' : '#ffffff');
+    el.dataset.ab = t ? t.ab : ''; m.textContent = t ? t.m : '';
+    if (t) { const u = emblemURL(t); if (img.src !== u) img.src = u; img.hidden = false; } else img.hidden = true;
+  };
+  side('You', me, '#2141a0'); side('Cpu', op, '#6b1a25');
+  const mine = !G || !G.off || G.off === 'host';               // who has the ball: the little arrow under the score
+  $('tYou').classList.toggle('poss', !!G && mine); $('tCpu').classList.toggle('poss', !!G && !mine);
+}
 var OPP_CUR = null;
 let OPP_T = null;                                          // the school you picked to play (quick games)
 // the visitors wear white with their school's color for the numbers and trim
@@ -5976,6 +6090,7 @@ function drawStadiumBehind() {
 }
 // Road to Glory: a TV-style score bar across the top of the field while you play
 function drawScorebug() {
+  return;                                     // the TV score bar above the field does this now, for every game
   if (!G || !G.rtg || G.phase === 'over' || G.phase === 'fgkick' || G.phase === 'halftime') return;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const me = curStad(), op = stadByName(G.opp) || { ab: 'OPP', c1: '#444444', c2: '#ffffff' };
