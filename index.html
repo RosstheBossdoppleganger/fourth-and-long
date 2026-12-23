@@ -214,6 +214,8 @@ body.mobile .sb{width:46px;height:46px}
 .tapgo{font-size:30px;padding:18px}
 /* full screen on a computer: the field fills the monitor */
 html:fullscreen body:not(.mobile) .app{max-width:none}
+html:fullscreen .board{position:sticky;top:0;z-index:30}
+html:-webkit-full-screen .board{position:sticky;top:0;z-index:30}   /* full screen: the score bar stays in sight */
 html:fullscreen body:not(.mobile) .stage{height:calc(100vh - 150px)}
 /* phones held sideways: the field fills the screen, the touch buttons do the work of the rail */
 @media (orientation:landscape) and (max-height:600px){
@@ -4403,7 +4405,7 @@ function toggleFS() {
     if (isFS()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
     else {
       const r = (DOC.requestFullscreen || DOC.webkitRequestFullscreen).call(DOC, { navigationUI: 'hide' });
-      if (r && r.then) r.then(() => { if (TOUCH && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); stage.scrollIntoView({ block: 'start' }); }).catch(() => {});
+      if (r && r.then) r.then(() => { if (TOUCH && screen.orientation && screen.orientation.lock) screen.orientation.lock('landscape').catch(() => {}); (document.querySelector('.board') || stage).scrollIntoView({ block: 'start' }); }).catch(() => {});
     }
   } catch (_) {}
 }
