@@ -777,8 +777,6 @@ const CELEBS = {
   flex: { name: 'Strongman flex', wins: 0 }
 };
 const UNLOCKS = [
-  ...Object.values(UNIFORMS).map(u => ({ wins: u.wins, name: u.name + ' uniforms' })),
-  ...Object.values(ENDZONES).map(u => ({ wins: u.wins, name: u.name + ' end zones' })),
   ...Object.values(CELEBS).map(u => ({ wins: u.wins, name: u.name + ' celebration' }))
 ].filter(u => u.wins > 0);
 const look = () => {
@@ -792,7 +790,12 @@ function applyLook() {
   if (!UNIFORMS[L.uni] || !unlocked(UNIFORMS[L.uni])) L.uni = 'rbb';
   if (!ENDZONES[L.ez] || !unlocked(ENDZONES[L.ez])) L.ez = 'classic';
   if (!CELEBS[L.cel] || !unlocked(CELEBS[L.cel])) L.cel = 'random';
-  KIT.off = UNIFORMS[L.uni].kit;
+  applyTeamKit();
+}
+function applyTeamKit() {
+  KIT.off = teamKit();
+  if (!KIT.defBase) KIT.defBase = KIT.def;
+  KIT.def = colDist(KIT.off.jersey, KIT.defBase.jersey) < 90 ? { ...KIT.defBase, jersey: '#f5f6f8', side: '#6b1a25', stripe: '#6b1a25', sock: '#f5f6f8', num: '#6b1a25', numEdge: '#ffffff', numShadow: null, band: '#6b1a25', band2: '#6b1a25' } : KIT.defBase;
 }
 // which touchdown celebration to do
 function pickCeleb(target) {
@@ -829,7 +832,7 @@ function lockerHtml() {
   }).join('')}</div></div>`;
   const next = UNLOCKS.filter(u => u.wins > W0).sort((a, b) => a.wins - b.wins)[0];
   return `<p class="stats">Locker room · ${W0} career win${W0 === 1 ? '' : 's'}${next ? ` · next unlock at ${next.wins}: ${next.name}` : ' · everything unlocked!'}</p>
-    ${group('Uniforms', 'uni', UNIFORMS)}${group('Touchdown celebration', 'cel', CELEBS)}`;
+    ${group('Touchdown celebration', 'cel', CELEBS)}`;
 }
 /* Playbook. Routes are [yards past the line, yards across from where the player lines up]. */
 const PLAYBOOK = [
@@ -3935,7 +3938,7 @@ function startScreen() {
         <button class="btn" id="season">Start a career (2 seasons)</button>
         ${canContinue ? `<button class="btn" id="cont">Continue career (year ${SEASON.year || 1}, ${SEASON.w}-${SEASON.l})</button>` : ''}
       </div>
-      <button class="btn" id="stadBtn">Stadium: ${escH(curStad().st)} (${escH(curStad().n)})</button>
+      <button class="btn" id="stadBtn">Your team: ${escH(curStad().n)} (${escH(curStad().st)})</button>
       <button class="btn" id="team">Build your team${TEAM.pts ? ` (${TEAM.pts} point${TEAM.pts === 1 ? '' : 's'} to spend)` : ''}</button>
       <div class="seg"><button class="btn" id="designer">Play designer</button><button class="btn" id="recs">Challenges &amp; records</button></div>
       <button class="btn" id="celeb">Touchdown celebration: ${celName()}</button>
@@ -5466,9 +5469,9 @@ function stadiumScreen(back) {
   const groups = [...new Set(STADIUMS.map(t => t.conf))];
   showOverlay(`
     <div class="card" role="dialog" aria-labelledby="cardH">
-      <p class="eyebrow">Pick your stadium</p>
-      <h2 id="cardH">Play at any of the ${STADIUMS.length} FBS stadiums</h2>
-      <p class="muted">Each field has that school's colors, end zones, turf and stadium name. Now: <b>${escH(curStad().st)}</b> (${escH(curStad().n)}).</p>
+      <p class="eyebrow">Pick your team</p>
+      <h2 id="cardH">Play as any of the ${STADIUMS.length} FBS teams</h2>
+      <p class="muted">Your team wears that school's colors and plays on its home field: end zones, turf and stadium name. Now: <b>${escH(curStad().st)}</b> (${escH(curStad().n)}).</p>
       <label class="lkh" for="stadQ">Search</label>
       <input id="stadQ" maxlength="30" placeholder="Type a school, nickname or stadium" style="display:block;width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid #9aa3ad;margin:4px 0 8px">
       <div id="stadList" style="max-height:48vh;overflow:auto;border:1px solid #9aa3ad;border-radius:8px;padding:4px 8px">
@@ -5482,7 +5485,7 @@ function stadiumScreen(back) {
   ov.querySelectorAll('[data-st]').forEach(b => b.onclick = () => {
     STAD = STADIUMS[+b.dataset.st].n;
     try { localStorage.setItem('fourth-and-long-stadium', STAD); } catch (_) {}
-    buildFieldTex(); stadiumScreen(back);
+    buildFieldTex(); applyTeamKit(); stadiumScreen(back);
   });
   $('stadQ').oninput = () => {
     const q = $('stadQ').value.trim().toLowerCase();
@@ -5493,6 +5496,28 @@ function stadiumScreen(back) {
   const sel = ov.querySelector('[data-st][aria-pressed="true"]'); if (sel) $("stadList").scrollTop = sel.offsetTop - $("stadList").offsetTop - 80;
 }
 
+// your uniform: the school you picked, in its colors (helmet and pants where a school is known for something different)
+const HELMETS = {
+  'Texas': ['#ffffff', '#ffffff'], 'Alabama': ['#9e1b32', '#ffffff'], 'Tennessee': ['#ffffff', '#ffffff'], 'Ohio State': ['#b0b7bc', '#b0b7bc'],
+  'Notre Dame': ['#c99700', '#c99700'], 'Michigan': ['#00274c', '#ffcb05'], 'LSU': ['#fdd023', '#fdd023'], 'Penn State': ['#ffffff', '#ffffff'],
+  'Texas A&M': ['#ffffff', '#ffffff'], 'USC': ['#990000', '#ffc72c'], 'Georgia': ['#ba0c2f', '#b0b7bc'], 'Clemson': ['#ffffff', '#ffffff'],
+  'Oklahoma': ['#841617', '#fdf9d8'], 'Iowa': ['#000000', '#ffcd00'], 'Nebraska': ['#ffffff', '#ffffff'], 'Wisconsin': ['#ffffff', '#ffffff'],
+  'Purdue': ['#cfb991', '#cfb991'], 'Colorado': ['#000000', '#cfb87c'], 'Florida State': ['#ceb888', '#ceb888'], 'Miami': ['#ffffff', '#ffffff'],
+  'UCLA': ['#f2a900', '#f2a900'], 'Navy': ['#c5b783', '#c5b783'], 'Army': ['#d3bc8d', '#d3bc8d'], 'Vanderbilt': ['#cfae70', '#cfae70'],
+  'Missouri': ['#000000', '#f1b82d'], 'Kentucky': ['#0033a0', '#ffffff'], 'Auburn': ['#0c2340', '#ffffff'], 'Florida': ['#0021a5', '#ffffff'],
+  'Arkansas': ['#ffffff', '#ffffff'], 'Ole Miss': ['#14213d', '#14213d'], 'Mississippi State': ['#660000', '#ffffff'], 'South Carolina': ['#000000', '#ffffff'],
+  'Oregon': ['#154733', '#154733'], 'Washington': ['#4b2e83', '#b7a57a'], 'Boise State': ['#0033a0', '#0033a0'], 'Kansas State': ['#b0b7bc', '#512888'],
+  'West Virginia': ['#002855', '#eaaa00'], 'Georgia Tech': ['#b3a369', '#ffffff'], 'Pitt': ['#003594', '#ffb81c'], 'Baylor': ['#154734', '#ffb81c'],
+};
+const teamKit = () => {
+  const t = curStad(), [hel, pants] = HELMETS[t.n] || [t.c1, '#ffffff'];
+  const lt = lightCol(t.c1), num = lt ? (lightCol(t.c2) ? '#111111' : t.c2) : '#ffffff', edge = lightCol(t.c2) || t.c2 === num ? shade(t.c1, -.45) : t.c2;
+  return { jersey: t.c1, yoke: t.c1, yokeTrim: t.c2, helmet: hel, pants, stripe: t.c2 === pants ? t.c1 : t.c2, sock: t.c1, glove: lt ? t.c2 : '#f4f4f4',
+    num, numEdge: edge, mask: lightCol(hel) ? t.c1 : '#d8d8d8', hstripe: lightCol(hel) ? t.c1 : t.c2, hstripe2: null, band: t.c2, band2: '#ffffff',
+    cleat: lt ? '#151515' : '#f2f2f2', decal: lightCol(hel) ? t.c1 : t.c2, decalEdge: '#ffffff' };
+};
+// the computer's maroon clashes with some schools: they wear white then
+const colDist = (a, b) => { const p = c => { const n = parseInt(c.slice(1), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }; const x = p(a), y = p(b); return Math.hypot(x[0] - y[0], x[1] - y[1], x[2] - y[2]); };
 let fieldTex = null, logoArt = null;
 function buildFieldTex() {
   const c = document.createElement('canvas');
@@ -5560,11 +5585,18 @@ function buildFieldTex() {
   // midfield circle and the Bullard B
   {                                                         // midfield: the school's letters in its colors
     g.save(); g.translate(tx(60), ty(MID));
-    g.font = `400 ${8.5 * TR}px ${SLAB}`; g.textAlign = 'center'; g.textBaseline = 'middle';
-    const sx = Math.min(1, 20 * TR / g.measureText(ST.ab).width); g.scale(sx, 1); g.lineJoin = 'round';
-    g.lineWidth = 1.5 * TR / sx; g.strokeStyle = FIELD.red; g.strokeText(ST.ab, 0, .5 * TR);
-    g.lineWidth = .6 * TR / sx; g.strokeStyle = '#ffffff'; g.strokeText(ST.ab, 0, .5 * TR);
-    g.fillStyle = FIELD.blue; g.fillText(ST.ab, 0, .5 * TR); g.restore();
+    const R = 8.2 * TR;
+    g.fillStyle = FIELD.red; g.beginPath(); g.arc(0, 0, R, 0, 7); g.fill();
+    g.fillStyle = '#ffffff'; g.beginPath(); g.arc(0, 0, R * .9, 0, 7); g.fill();
+    g.fillStyle = FIELD.blue; g.beginPath(); g.arc(0, 0, R * .82, 0, 7); g.fill();
+    g.strokeStyle = lightCol(FIELD.blue) ? FIELD.red : '#ffffff'; g.lineWidth = .18 * TR; g.beginPath(); g.arc(0, 0, R * .66, 0, 7); g.stroke();
+    g.fillStyle = lightCol(FIELD.blue) ? FIELD.red : '#ffffff';
+    for (const a of [Math.PI, 0]) { g.save(); g.rotate(a + Math.PI / 2); g.beginPath(); g.moveTo(0, -R * .78); g.lineTo(.5 * TR, -R * .7); g.lineTo(0, -R * .62); g.lineTo(-.5 * TR, -R * .7); g.closePath(); g.fill(); g.restore(); }
+    g.font = `400 ${6.2 * TR}px ${SLAB}`; g.textAlign = 'center'; g.textBaseline = 'middle';
+    const sx = Math.min(1, 9.5 * TR / g.measureText(ST.ab).width); g.scale(sx, 1); g.lineJoin = 'round';
+    const lt = lightCol(FIELD.blue);
+    g.lineWidth = .7 * TR / sx; g.strokeStyle = lt ? '#ffffff' : FIELD.red; g.strokeText(ST.ab, 0, .4 * TR);
+    g.fillStyle = lt ? FIELD.red : '#ffffff'; g.fillText(ST.ab, 0, .4 * TR); g.restore();
   }
   // turf detail: worn, lighter patches where the most football gets played (between the hashes, mid-field)
   for (const [xc, yc, rx, ry, a] of [[60, MID, 30, 7, .07], [35, MID, 10, 5, .05], [85, MID, 10, 5, .05], [60, MID, 45, 11, .035]]) {
