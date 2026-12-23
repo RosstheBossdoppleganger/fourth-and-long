@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <script>window.FORCE_TOUCH = false;</script>
-<style>body{margin:0}:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}</style>
+<style>body{margin:0}:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body.menu .book { display: none; }   /* no playbook on the menus, only in a game */
+</style>
 </head>
 <body>
 <form name="ideas" data-netlify="true" netlify-honeypot="bot-field" hidden><input name="idea"><input name="bot-field"></form>
@@ -324,6 +325,7 @@ function newGame(diff, opts = {}) {
     const a = teamRate(myName()), b = teamRate(opts.oppTeam), f = v => clamp(1 + (v - 80) * .007, .82, 1.14);
     G.rate = { mo: f(a.off), md: f(a.def), oo: f(b.off), od: f(b.def) };
   }
+  renderBook();
   if (opts.rtg) { G.rtg = RTG.pos; G.rtgStats = { yds: 0, td: 0, rec: 0, att: 0, comp: 0 }; }
   if (DEF_LIVE && !opts.online && !opts.rtg) { G.vsLive = true; G.off = 'host'; G.them = G.opp; G.ptsSeen = 0; SWAPKIT = false; }   // you'll play defense live
   hideOverlay();
@@ -1252,6 +1254,7 @@ function diagram(pd) {
 }
 
 function renderBook() {
+  const bk = document.getElementById('book'); if (bk) bk.style.display = G ? '' : 'none';   // the playbook only shows once you're in a game
   const body = document.getElementById('bookBody');
   if (!body) return;
   const live = !!(G && G.phase === 'call') && myOff();   // online: only when it's your ball
@@ -3848,7 +3851,7 @@ function showSeasonHub() {
   const s = SEASON;
   if (!s) return startScreen();
   if (s.done) return showSeasonEnd();
-  G = null; P = null; updateHUDIdle(); renderRail(true);
+  G = null; P = null; updateHUDIdle(); renderRail(true); renderBook();
   const g = s.games[s.week];
   s.games.forEach((x, i) => seasonWx(x, i)); saveSeason();
   WX = { time: g.time, weather: g.weather }; makePrecip();       // the stadium behind the menu shows the next game's weather
@@ -3952,7 +3955,7 @@ function startScreen() {
   rtgCam(false);
   if (AWAY_AT) { AWAY_AT = null; buildFieldTex(); applyTeamKit(); }
   const cur = (G && G.diff) || (SEASON && SEASON.diff) || 'normal';
-  G = null; P = null; updateHUDIdle(); renderRail(true);
+  G = null; P = null; updateHUDIdle(); renderRail(true); renderBook();
   const canContinue = SEASON && (!SEASON.done || (SEASON.year || 1) < 2);      // after year 1 there's still recruiting and year 2
   showOverlay(`
     <div class="card" role="dialog" aria-labelledby="cardH">
