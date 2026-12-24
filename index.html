@@ -4117,7 +4117,7 @@ function startScreen() {
       <button class="btn" id="sound" aria-pressed="${SOUND}">Sound (bell and band): ${SOUND ? 'On' : 'Off'}</button>
       <div class="seg"><button class="btn" id="howto">How to play</button>${TOUCH ? '' : '<button class="btn" id="keysBtn">Controls</button>'}${TOUCH && navigator.vibrate ? `<button class="btn" id="buzzBtn" aria-pressed="${BUZZ}">Buzz: ${BUZZ ? 'On' : 'Off'}</button>` : ''}</div>
       ${installHtml()}
-      <button class="primary" id="rtgBtn">Road to Glory</button>
+      ${RTG && RTG.v2 && !RTG.done ? `<div class="seg"><button class="primary" id="rtgBtn">Continue Road to Glory (${escH(RTG.name || 'your player')}, ${escH(RTG.team)}, year ${RTG.year})</button><button class="btn" id="rtgDel">Delete</button></div><p class="muted" style="margin:2px 0 8px">Your Road to Glory saves by itself after every game.</p>` : '<button class="primary" id="rtgBtn">Road to Glory</button>'}
       <p class="muted">Play as one player, a running back, quarterback or wide receiver, and build a career.</p>
       <p class="muted" style="font-size:12px;margin-top:10px"><button class="btn sm" id="credBtn" type="button">Animal photo credits</button></p>
     </div>`);
@@ -4153,6 +4153,7 @@ function startScreen() {
   });
   $('go').onclick = () => firstTime(() => matchupScreen(pick));
   $('rtgBtn').onclick = () => rtgScreen(pick);
+  if ($('rtgDel')) $('rtgDel').onclick = e => { const b = e.currentTarget; if (b.dataset.sure) { RTG = null; saveRTG(); startScreen(); } else { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; } };   // two taps so it isn't erased by accident
   $('credBtn').onclick = () => {
     showOverlay(`<div class="card" role="dialog" aria-labelledby="credH"><h2 id="credH">Animal photo credits</h2>
       <p class="muted">The midfield animal photos come from Wikimedia Commons, cropped to the head and cut out from their backgrounds. Thanks to the photographers.</p>
@@ -4690,12 +4691,12 @@ function rtgHub(diff) {
       <p class="stats">Career: ${r.games} games, ${r.yds} yards, ${r.td} TD${r.pos === 'qb' ? '' : `, ${r.rec} catches`}</p>
       ${seasonOver ? (r.year >= r.years ? `<button class="primary" id="rtgEnd">Finish my career</button>` : `<button class="primary" id="rtgYear">Start year ${r.year + 1}</button>`)
         : `<button class="primary" id="rtgPlay">Play week ${wk + 1} ${isHome(g, wk) ? 'vs' : 'at'} ${escH(g.opp)}</button>`}
-      <div class="seg"><button class="btn" id="rtgSched">Change schedule</button><button class="btn" id="rtgBack">Main menu</button><button class="btn" id="rtgReset">Start over</button></div>
+      <div class="seg"><button class="btn" id="rtgSched">Change schedule</button><button class="btn" id="rtgBack">Main menu</button><button class="btn" id="rtgReset">Delete this career</button></div>
     </div>`);
   ov.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const k = b.dataset.up, c = upCost(r.attrs[k]); if (r.pts < c) return; r.pts -= c; r.attrs[k] = Math.min(99, r.attrs[k] + 1); saveRTG(); rtgHub(diff); });
   $('rtgBack').onclick = () => startScreen();
   $('rtgSched').onclick = () => schedScreen(diff, r, false);
-  $('rtgReset').onclick = e => { const b = e.currentTarget; if (b.dataset.sure) { RTG = null; saveRTG(); rtgScreen(diff); } else { b.dataset.sure = '1'; b.textContent = 'Tap again to erase this career'; } };
+  $('rtgReset').onclick = e => { const b = e.currentTarget; if (b.dataset.sure) { RTG = null; saveRTG(); rtgScreen(diff); } else { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; } };
   if ($('rtgPlay')) $('rtgPlay').onclick = () => {
     STAD = r.team; try { localStorage.setItem('fourth-and-long-stadium', STAD); } catch (_) {}
     buildFieldTex(); applyTeamKit();
