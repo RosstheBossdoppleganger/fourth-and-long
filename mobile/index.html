@@ -3217,7 +3217,7 @@ function drawPerson(o) {
   const X = q.sx, Y = q.sy, ph = o.ph || 0, kind = o.kind;
   const P2 = (u, v) => ({ x: X + u * k, y: Y - v * k });
   const skin = o.skin || '#c68642', band = kind === 'band' || kind === 'drum';
-  const top = o.top || (band ? FIELD.blue : '#d0232f');
+  const top = o.top || (band ? FIELD.blue : FIELD.red);
   const bottom = o.bottom || (band ? '#f2f2f2' : kind === 'cheer' ? skin : '#2f3a4f');
   if (!o.h) { ctx.fillStyle = 'rgba(0,0,0,.25)'; ctx.beginPath(); ctx.ellipse(X, Y, .3 * k, .09 * k, 0, 0, 7); ctx.fill(); }
 
@@ -3517,9 +3517,9 @@ function drawTeamGear(now) {
 /* ---------- fans storm the field after a win ---------- */
 function startStorm() {
   const fans = [];
-  const shirts = ['#d0232f', '#2141a0', '#f2f2f2', '#d0232f', '#7a8590'];
+  const shirts = [FIELD.red, FIELD.blue, '#f2f2f2', FIELD.blue, '#7a8590'];   // the home school's colors
   for (let i = 0; i < 150; i++) fans.push({ x: rnd(26, 94), y: rnd(-11, -6), tx: rnd(20, 100), ty: rnd(4, FW - 4), spd: rnd(4, 8.5), c: shirts[i % 5], sk: SKIN[i % SKIN.length], ph: rnd(0, 6),
-    hair: HAIRS[(i * 7) % HAIRS.length], cap: i % 4 === 0 ? (i % 8 ? '#d0232f' : '#2141a0') : null, num: i % 6 === 0 ? String([12, 28, 81, 7][i % 4]) : null });
+    hair: HAIRS[(i * 7) % HAIRS.length], cap: i % 4 === 0 ? (i % 8 ? FIELD.red : FIELD.blue) : null, num: i % 6 === 0 ? String([12, 28, 81, 7][i % 4]) : null });
   for (const f of fans) { const dx = f.tx - FLAG_X, dy = f.ty - FLAG_Y, d = Math.hypot(dx, dy); if (d < 5) { const k = 5 / (d || 1); f.tx = FLAG_X + (dx || 1) * k; f.ty = FLAG_Y + dy * k; } }   // leave room around the flag
   G.storm = { t: 0, fans };
 }
@@ -6586,11 +6586,12 @@ function drawField() {
 const FENCE_Y = -27, FENCE_L = -14, FENCE_R = 134, FENCE_H = 2.1;
 let FENCE_FOLK = null;
 function fenceFolk() {
-  if (FENCE_FOLK) return FENCE_FOLK;
-  const out = [], tops = ['#d0232f', '#2141a0', '#e8e8e8', '#2b2f36', '#d0232f', '#7a8590', '#2141a0', '#f2c230'];
+  if (FENCE_FOLK && FENCE_FOLK.key === FIELD.blue + FIELD.red) return FENCE_FOLK;   // rebuilt when the home school changes
+  const out = [], tops = [FIELD.red, FIELD.blue, '#e8e8e8', '#2b2f36', FIELD.blue, '#7a8590', FIELD.red, '#e8e8e8'];
+  out.key = FIELD.blue + FIELD.red;
   let i = 0;
   const add = (x, y, face) => { out.push({ x, y, face, top: tops[i % tops.length], skin: SKIN[(i * 5 + 1) % SKIN.length], hair: HAIRS[(i * 7 + 2) % HAIRS.length],
-    cap: i % 5 === 0 ? (i % 2 ? '#2141a0' : '#d0232f') : null, bottom: i % 3 ? '#2f3a4f' : '#5a4a3a', ph: i * 1.7 }); i++; };
+    cap: i % 5 === 0 ? (i % 2 ? FIELD.blue : FIELD.red) : null, bottom: i % 3 ? '#2f3a4f' : '#5a4a3a', ph: i * 1.7 }); i++; };
   // behind the back fence: little groups spread along it
   for (const gx of [-9, -2, 6, 17, 31, 47, 63, 78, 95, 108, 119, 128]) {
     const n = 1 + ((gx * 7 + 3) % 3);
@@ -6692,11 +6693,11 @@ function drawConcessions() {
   ctx.fillStyle = '#d0232f'; ctx.font = `800 ${Math.max(7, .42 * k)}px ${FONT}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   ctx.fillText('CONCESSIONS', (s0.sx + s1.sx) / 2, (s0.sy + s1.sy) / 2 + 1);
   // fans waiting in line
-  const fans = [[x0 + 3, y + 2.2, '#2141a0', '#8d5524'], [x0 + 3.6, y + 3.6, '#d0232f', '#f1c27d'], [x0 + 3.2, y + 5, '#e8e8e8', '#5c3a21'], [x0 + 4, y + 6.3, '#2141a0', '#e0ac69']];
+  const fans = [[x0 + 3, y + 2.2, FIELD.blue, '#8d5524'], [x0 + 3.6, y + 3.6, FIELD.red, '#f1c27d'], [x0 + 3.2, y + 5, '#e8e8e8', '#5c3a21'], [x0 + 4, y + 6.3, FIELD.blue, '#e0ac69']];
   const t = performance.now() / 1000;
   fans.forEach(([fxw, fyw, shirt, skinc], i) => {
     drawPerson({ x: fxw, y: fyw, ph: t + i, kind: 'fan', pose: 'stand', top: shirt, skin: skinc, hair: HAIRS[(i * 3 + 1) % HAIRS.length],
-                 cap: i === 1 ? '#2141a0' : null, bottom: '#2f3a4f' });
+                 cap: i === 1 ? FIELD.blue : null, bottom: '#2f3a4f' });
   });
 }
 
