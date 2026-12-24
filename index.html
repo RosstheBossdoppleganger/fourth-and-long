@@ -4681,14 +4681,14 @@ function schedScreen(diff, car, isNew) {
     <div class="card" role="dialog" aria-labelledby="cardH">
       <p class="eyebrow">Road to Glory · ${escH(car.team)} · Year ${car.year}</p>
       <h2 id="cardH">Your schedule</h2>
-      <p class="muted">Filled in from your real conference (${escH(stadByName(car.team).conf)}) with non-conference games first. Change any game you haven't played yet.</p>
+      <p class="muted">Filled in from your real conference (${escH(stadByName(car.team).conf)}) with non-conference games first. Don't like it? Make a new real schedule.</p>
       <div style="max-height:46vh;overflow:auto">${car.sched.map((g, i) => g.res ? `<p>Week ${i + 1}: ${isHome(g, i) ? 'vs' : 'at'} ${escH(g.opp)} · <b>${g.res}</b></p>` :
-        `<div style="display:flex;align-items:center;justify-content:space-between"><label class="lkh" for="sw${i}">Week ${i + 1}</label><button class="btn" data-ha="${i}" style="padding:2px 10px">${isHome(g, i) ? 'Home game' : 'Away game'}</button></div><select id="sw${i}" data-sw="${i}" ${INP}>${teamOpts(g.opp, car.team)}</select>`).join('')}</div>
+        `<div style="display:flex;align-items:center;justify-content:space-between"><span>Week ${i + 1}: ${isHome(g, i) ? 'vs' : 'at'} <b>${escH(g.opp)}</b> (${teamRate(g.opp).ovr})</span><button class="btn" data-ha="${i}" style="padding:2px 10px">${isHome(g, i) ? 'Home game' : 'Away game'}</button></div>`).join('')}</div>
       <div class="seg"><button class="btn" id="schedRoll">Make a new real schedule</button></div>
       <button class="primary" id="schedGo">${isNew ? 'Start my career' : 'Save schedule'}</button>
     </div>`);
   ov.querySelectorAll('[data-sw]').forEach(s => s.onchange = () => { car.sched[+s.dataset.sw].opp = s.value; });
-  ov.querySelectorAll('[data-ha]').forEach(b => b.onclick = () => { const i = +b.dataset.ha, g = car.sched[i]; g.home = !isHome(g, i); b.textContent = g.home ? 'Home game' : 'Away game'; });
+  ov.querySelectorAll('[data-ha]').forEach(b => b.onclick = () => { const i = +b.dataset.ha, g = car.sched[i]; g.home = !isHome(g, i); schedScreen(diff, car, isNew); });
   $('schedRoll').onclick = () => { const played = car.sched.filter(g => g.res); car.sched = played.concat(realSchedule(car.team).slice(played.length)); schedScreen(diff, car, isNew); };
   $('schedGo').onclick = () => { RTG = car; saveRTG(); rtgHub(diff); };
 }
