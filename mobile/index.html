@@ -3736,6 +3736,7 @@ const rankTxt = r => r ? `#${r} ` : '';
 // A career is two seasons. Year 2 carries over the poll spot, the Bell, and last year's results.
 function newSeason(diff, prev) {
   const team = prev && prev.team ? prev.team : STAD; SEASON = { team }; setRival();
+  if (!prev) { TEAM.pts = 0; saveTeam(); }   // a new career starts with no Build Your Team points
   const games = TEAMS.filter(t => t[0] !== team).map((t, i) => ({ opp: t[0], mascot: t[1], rank: Math.random() < .5 ? ri(1, 25) : null, home: i % 2 === 0 }));   // every team, in order
   games.push({ opp: RIVAL[0], mascot: RIVAL[1], rank: Math.random() < .5 ? ri(8, 25) : null, home: true, rival: true });   // the Bell game ends the regular season
   const startRank = prev ? (prev.rank ? Math.max(1, prev.rank - ri(0, 3)) : (prev.w >= 7 ? 24 : null)) : diff === 'hard' ? 23 : diff === 'easy' ? 12 : 18;
