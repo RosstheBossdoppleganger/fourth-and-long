@@ -353,6 +353,7 @@ function newGame(diff, opts = {}) {
     const a = teamRate(myName()), b = teamRate(opts.oppTeam), f = v => clamp(1 + (v - 80) * .011, .74, 1.24);
     const gap = clamp((a.ovr - b.ovr) * .005, -.12, .12);   // the better team gets an extra edge on top (his call): a big favorite should feel it
     G.rate = { mo: f(a.off) * (1 + gap), md: f(a.def) * (1 + gap), oo: f(b.off) * (1 - gap), od: f(b.def) * (1 - gap) };
+    G.rate.od = Math.min(G.rate.od, 1.04); G.rate.mo = Math.max(G.rate.mo, .97);   // a top college defense can't run you down: their speed edge stays small
   }
   renderBook();
   if (opts.rtg) { G.rtg = RTG.pos; G.rtgStats = { yds: 0, td: 0, rec: 0, att: 0, comp: 0 }; }
