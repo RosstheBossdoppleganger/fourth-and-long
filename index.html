@@ -333,7 +333,7 @@ function newGame(diff, opts = {}) {
     seasonWx(g, SEASON.week); WX = { time: g.time, weather: g.weather };
     opp = g.opp; oppRank = g.rank; myRank = SEASON.rank; title = g.title || (g.rival ? 'Rivalry game' : ''); season = true;
   } else if (opts.oppTeam) {
-    opp = opts.oppTeam; oppRank = pollRank(opp); myRank = pollRank(myName());
+    opp = opts.oppTeam; oppRank = pollRank(opp); myRank = pollRank(myName()); if (opts.title) title = opts.title;   // Road to Glory playoff games
     WX = { time: opts.time || WX.time, weather: opts.weather || WX.weather };
   } else {
     const t = HS_TEAMS[ri(0, HS_TEAMS.length - 1)];
@@ -3961,13 +3961,13 @@ function planPostseason(s, gm, won) {
   } else s.done = true;
 }
 // the 23 best other teams (by rating, with a little luck) fill the poll around you; seed = poll spot
-function makeBracket(s) {
-  const pool = STADIUMS.filter(t => t.n !== ME()).map(t => ({ t, k: teamRate(t.n).ovr + rnd(0, 9) })).sort((a, b) => b.k - a.k).slice(0, 23);
+function makeBracket(s, team = ME()) {
+  const pool = STADIUMS.filter(t => t.n !== team).map(t => ({ t, k: teamRate(t.n).ovr + rnd(0, 9) })).sort((a, b) => b.k - a.k).slice(0, 23);
   const mySeed = s.rank && s.rank <= 24 ? s.rank : 24;
   const seeds = [];
   let n = 1;
   for (const { t } of pool) { if (n === mySeed) n++; seeds.push({ name: t.n, mascot: t.m, rank: n, seed: n }); n++; }
-  seeds.push({ name: ME(), mascot: (stadByName(ME()) || curStad()).m, rank: s.rank || 26, seed: mySeed, you: true });
+  seeds.push({ name: team, mascot: (stadByName(team) || curStad()).m, rank: s.rank || 26, seed: mySeed, you: true });
   const bySeed = k => seeds.find(t => t.seed === k);
   s.bracket = { v24: true, r: [R1_ORDER.map(bySeed)], byes: BYE_ORDER.map(bySeed) };
 }
@@ -3975,9 +3975,9 @@ function myMatch(s, round) {
   const slots = s.bracket.r[round], i = slots.findIndex(t => t.you);
   return slots[i % 2 ? i - 1 : i + 1];
 }
-function pushRound(s, round) {
+function pushRound(s, round, list = s.games) {
   const o = myMatch(s, round), me = s.bracket.r[round].find(t => t.you);
-  s.games.push({ opp: o.name, mascot: o.mascot, rank: o.rank <= 25 ? o.rank : null, home: me.seed < o.seed, title: ROUNDS[round + brOff(s)], seed: me.seed, oppSeed: o.seed });
+  list.push({ opp: o.name, mascot: o.mascot, rank: o.rank <= 25 ? o.rank : null, home: me.seed < o.seed, title: ROUNDS[round + brOff(s)], seed: me.seed, oppSeed: o.seed });
 }
 // finish a round: your game counts for real, the other games are played out (the better seed usually wins)
 function playRound(s, round, won) {
@@ -4697,12 +4697,12 @@ function schedScreen(diff, car, isNew) {
       <p class="muted">Filled in from your real conference (${escH(stadByName(car.team).conf)}) with non-conference games first. Don't like it? Make a new real schedule.</p>
       <div style="max-height:46vh;overflow:auto">${car.sched.map((g, i) => g.res ? `<p>Week ${i + 1}: ${isHome(g, i) ? 'vs' : 'at'} ${escH(g.opp)} · <b>${g.res}</b></p>` :
         `<div style="display:flex;align-items:center;justify-content:space-between"><span>Week ${i + 1}: ${isHome(g, i) ? 'vs' : 'at'} <b>${escH(g.opp)}</b> (${teamRate(g.opp).ovr})</span><button class="btn" data-ha="${i}" style="padding:2px 10px">${isHome(g, i) ? 'Home game' : 'Away game'}</button></div>`).join('')}</div>
-      <div class="seg"><button class="btn" id="schedRoll">Make a new real schedule</button></div>
+      ${car.bracket ? '' : '<div class="seg"><button class="btn" id="schedRoll">Make a new real schedule</button></div>'}
       <button class="primary" id="schedGo">${isNew ? 'Start my career' : 'Save schedule'}</button>
     </div>`);
   ov.querySelectorAll('[data-sw]').forEach(s => s.onchange = () => { car.sched[+s.dataset.sw].opp = s.value; });
   ov.querySelectorAll('[data-ha]').forEach(b => b.onclick = () => { const i = +b.dataset.ha, g = car.sched[i]; g.home = !isHome(g, i); schedScreen(diff, car, isNew); });
-  $('schedRoll').onclick = () => { const played = car.sched.filter(g => g.res); car.sched = played.concat(realSchedule(car.team).slice(played.length)); schedScreen(diff, car, isNew); };
+  if ($('schedRoll')) $('schedRoll').onclick = () => { const played = car.sched.filter(g => g.res); car.sched = played.concat(realSchedule(car.team).slice(played.length)); schedScreen(diff, car, isNew); };
   $('schedGo').onclick = () => { RTG = car; saveRTG(); rtgHub(diff); };
 }
 function rtgHub(diff) {
@@ -4722,10 +4722,11 @@ function rtgHub(diff) {
       <p class="muted">Earn points by playing well: yards, touchdowns and wins. Each step costs more as you get better.</p>
       ${attrRows}
       <p class="lkh" style="margin-top:10px">Schedule</p>
-      <div style="max-height:26vh;overflow:auto;border:1px solid #9aa3ad;border-radius:8px;padding:4px 8px">${r.sched.map((x, i) => `<div style="display:flex;justify-content:space-between;${i === wk ? 'font-weight:800' : ''}"><span>Week ${i + 1}: ${isHome(x, i) ? 'vs' : 'at'} ${escH(x.opp)} (${teamRate(x.opp).ovr})</span><span>${x.res || (i === wk ? 'Next' : '')}</span></div>`).join('')}</div>
+      <div style="max-height:26vh;overflow:auto;border:1px solid #9aa3ad;border-radius:8px;padding:4px 8px">${r.sched.map((x, i) => `<div style="display:flex;justify-content:space-between;${i === wk ? 'font-weight:800' : ''}"><span>${x.title ? x.title + (x.seed ? ` (${x.seed}) vs (${x.oppSeed})` : '') + ':' : 'Week ' + (i + 1) + ':'} ${isHome(x, i) ? 'vs' : 'at'} ${escH(x.opp)} (${teamRate(x.opp).ovr})</span><span>${x.res || (i === wk ? 'Next' : '')}</span></div>`).join('')}</div>
+      ${r.bracket ? bracketHtml(r) : ''}
       <p class="stats">Career: ${r.games} games, ${r.yds} yards, ${r.td} TD${r.pos === 'qb' ? '' : `, ${r.rec} catches`}</p>
       ${seasonOver ? (r.year >= r.years ? `<button class="primary" id="rtgEnd">Finish my career</button>` : `<button class="primary" id="rtgYear">Start year ${r.year + 1}</button>`)
-        : `<button class="primary" id="rtgPlay">Play week ${wk + 1} ${isHome(g, wk) ? 'vs' : 'at'} ${escH(g.opp)}</button>`}
+        : `<button class="primary" id="rtgPlay">${g.title ? 'Play the ' + g.title : 'Play week ' + (wk + 1)} ${isHome(g, wk) ? 'vs' : 'at'} ${escH(g.opp)}</button>`}
       <div class="seg"><button class="btn" id="rtgSched">Change schedule</button><button class="btn" id="rtgBack">Main menu</button><button class="btn" id="rtgReset">Delete this career</button></div>
     </div>`);
   ov.querySelectorAll('[data-up]').forEach(b => b.onclick = () => { const k = b.dataset.up, c = upCost(r.attrs[k]); if (r.pts < c) return; r.pts -= c; r.attrs[k] = Math.min(99, r.attrs[k] + 1); saveRTG(); rtgHub(diff); });
@@ -4735,10 +4736,10 @@ function rtgHub(diff) {
   if ($('rtgPlay')) $('rtgPlay').onclick = () => {
     STAD = r.team; try { localStorage.setItem('fourth-and-long-stadium', STAD); } catch (_) {}
     buildFieldTex(); applyTeamKit();
-    newGame(diff || 'normal', { rtg: true, oppTeam: g.opp, away: !isHome(g, wk) });
+    newGame(diff || 'normal', { rtg: true, oppTeam: g.opp, away: !isHome(g, wk), title: g.title || '' });
   };
   if ($('rtgYear')) $('rtgYear').onclick = () => {
-    r.seasons.push({ year: r.year, w: sw, l: sl, ovr }); r.year++; r.week = 0; r.sched = realSchedule(r.team); saveRTG(); schedScreen(diff, r, false);
+    r.seasons.push({ year: r.year, w: sw, l: sl, ovr }); r.year++; r.week = 0; r.sched = realSchedule(r.team); r.bracket = null; r.rank = null; saveRTG(); schedScreen(diff, r, false);
   };
   if ($('rtgEnd')) $('rtgEnd').onclick = () => {
     r.seasons.push({ year: r.year, w: sw, l: sl, ovr }); r.done = true; saveRTG();
@@ -4779,6 +4780,22 @@ function rtgTrack(kind, x) {
   st.yds += Math.round(end - P.L);
   if (kind === 'td') st.td++;
 }
+// Road to Glory postseason: a good record gets your school into the same 24-team playoff (seed from wins and how good the school is)
+function rtgPost(r, g, won) {
+  const ri2 = ROUNDS.indexOf(g.title);
+  if (!g.title) {
+    if (r.bracket) return;
+    const w = r.sched.filter(x => x.res && x.res[0] === 'W').length;
+    const seed = clamp(Math.round((r.sched.length - w) * 4 + 1 + rnd(-1, 3) - (teamRate(r.team).ovr - 80) / 5), 1, 40);
+    if (seed > 24 || w < 7) return;                          // missed the playoff (needs 7 wins)
+    r.rank = seed; makeBracket(r, r.team);
+    const me = r.bracket.byes.find(t => t.you);
+    if (me) { playRound(r, 0, false); pushRound(r, 1, r.sched); } else pushRound(r, 0, r.sched);
+  } else if (ri2 >= 0) {
+    playRound(r, ri2, won);
+    if (won && ri2 < ROUNDS.length - 1) pushRound(r, ri2 + 1, r.sched);
+  }
+}
 function rtgFinish(won) {
   const st = G.rtgStats; if (!st || !RTG || G.rtgDone) return; G.rtgDone = true;
   RTG.games = (RTG.games || 0) + 1; RTG[won ? 'w' : 'l'] = (RTG[won ? 'w' : 'l'] || 0) + 1;
@@ -4789,6 +4806,7 @@ function rtgFinish(won) {
     RTG.pts = (RTG.pts || 0) + gain; G.rtgGain = gain;
     const g = RTG.sched[RTG.week]; if (g) g.res = `${won ? 'W' : 'L'} ${G.you}-${G.cpu}`;
     RTG.week++;
+    if (g && RTG.week >= RTG.sched.length) rtgPost(RTG, g, won);   // end of the regular season or a playoff round
   }
   saveRTG();
 }
