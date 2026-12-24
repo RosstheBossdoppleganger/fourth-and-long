@@ -1348,7 +1348,7 @@ function kickFG(xpDist) {
     aimSpd: 2.1 + (G.diff === 'hard' ? .5 : G.diff === 'easy' ? -.4 : 0) + wx * .6,
     powSpd: 2.4 + (G.diff === 'hard' ? .4 : 0),
     need: clamp((d - 12) / (52 + leg * 2.5), .15, 1),            // how much leg this distance takes
-    spread: 2.6 + d * .12 - leg * .15,                             // how far off a bad aim sends it at the posts
+    spread: (2.6 + d * .12 - leg * .15) * 1.2,                     // x1.2: a smaller green spot (his call); how far off a bad aim sends it
     wob: wx * .06,
     wind: Math.round(rnd(0, 6) + wx * 8), windDir: Math.random() < .5 ? -1 : 1
   };
@@ -1423,7 +1423,16 @@ function fgStands(FS, day) {
   if (!day) { g.fillStyle = 'rgba(0,0,10,.25)'; g.fillRect(0, top, c.width, HOR - top); }
   fgStandsC = c; fgStandsK = key; return c;
 }
+// nerves: the whole kick view trembles a little while you aim and set the power (more on a long one)
 function drawFGKick() {
+  const f = FGK; if (!f) return;
+  if (f.stage === 'fly') return drawFGKick0();
+  const s = (performance.now() - f.t0) / 1000, amp = 1.6 + Math.min(2, f.d / 25);
+  const dx = (Math.sin(s * 23) + Math.sin(s * 37.3) * .6) * amp * .6, dy = (Math.sin(s * 29.7) + Math.sin(s * 17.1) * .5) * amp * .5;
+  ctx.save(); ctx.translate(W / 2 + dx, H / 2 + dy); ctx.scale(1.02, 1.02); ctx.translate(-W / 2, -H / 2);
+  try { drawFGKick0(); } finally { ctx.restore(); }
+}
+function drawFGKick0() {
   const f = FGK; if (!f) return;
   const now = performance.now(), t = (now - f.t0) / 1000;
   const HOR = H * .36, ZP = 4 + f.d;                                 // horizon; posts at the end of the kick
