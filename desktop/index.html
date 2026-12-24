@@ -3735,16 +3735,17 @@ function loadSeason() { try { const s = JSON.parse(localStorage.getItem(SAVE_KEY
 function saveSeason() { try { localStorage.setItem(SAVE_KEY, JSON.stringify(SEASON)); } catch (_) {} }
 loadSeason();
 const rankTxt = r => r ? `#${r} ` : '';
-// A career is two seasons. Year 2 carries over the poll spot, the Bell, and last year's results.
-function newSeason(diff, prev) {
-  const team = prev && prev.team ? prev.team : STAD; SEASON = { team }; setRival();
+// A career is 1-5 seasons (you pick). Each new year carries over the poll spot, the Bell, and last year's results.
+var CAREER_YEARS = 2;   // how many seasons a new career lasts (you pick 1-5)
+function newSeason(diff, prev, nYears) {
+  const team = prev && prev.team ? prev.team : STAD, years = prev ? prev.years || 2 : nYears || CAREER_YEARS; SEASON = { team }; setRival();
   if (!prev) { TEAM.pts = 0; saveTeam(); }   // a new career starts with no Build Your Team points
   const games = TEAMS.filter(t => t[0] !== team).map((t, i) => ({ opp: t[0], mascot: t[1], rank: Math.random() < .5 ? ri(1, 25) : null, home: i % 2 === 0 }));   // every team, in order
   games.push({ opp: RIVAL[0], mascot: RIVAL[1], rank: Math.random() < .5 ? ri(8, 25) : null, home: true, rival: true });   // the Bell game ends the regular season
   const startRank = prev ? (prev.rank ? Math.max(1, prev.rank - ri(0, 3)) : (prev.w >= 7 ? 24 : null)) : diff === 'hard' ? 23 : diff === 'easy' ? 12 : 18;
   SEASON = {
-    team, diff, week: 0, rank: startRank, w: 0, l: 0, stickers: 0, bell: prev ? !!prev.bell : false, done: false,
-    year: prev ? 2 : 1, hist: prev ? [seasonSummary(prev)] : [], newGuys: prev && prev.recruit ? prev.recruit.newNames || [] : [],
+    team, years, diff, week: 0, rank: startRank, w: 0, l: 0, stickers: 0, bell: prev ? !!prev.bell : false, done: false,
+    year: prev ? (prev.year || 1) + 1 : 1, hist: prev ? [...(prev.hist || []), seasonSummary(prev)] : [], newGuys: prev && prev.recruit ? prev.recruit.newNames || [] : [],
     stats: { passYds: 0, passTD: 0, rushYds: 0, rushTD: 0 }, games,
     award: ['Marcus Reed', 'Tyler Banks', 'Jalen Cross', 'Dylan Ortiz'].map((n, i) => ({ name: n, school: TEAMS[(i * 3 + 1) % TEAMS.length][0], pts: 0 }))
   };
@@ -3845,12 +3846,12 @@ function showRecruiting() {
     </div>`).join('');
   showOverlay(`
     <div class="card wide" role="dialog" aria-labelledby="cardH">
-      <p class="eyebrow">Recruiting · before year 2</p>
+      <p class="eyebrow">Recruiting · before year ${(SEASON.year || 1) + 1}</p>
       <h2 id="cardH">Signing day</h2>
       <p>Graduating seniors: <b>${R.seniors.map(k => `${slotLabel(k)} (${posOf(k).toLowerCase()})`).join(' and ')}</b>. Recruits fill their spots first, or replace your weakest player at that position. A better record and poll spot help you land them.</p>
       <p class="stats tpts">Scholarship offers left: <b>${R.offers}</b></p>
       <div class="tlist">${rows}</div>
-      <button class="primary" id="go">${R.offers > 0 ? 'Done recruiting' : 'Start year 2'}</button>
+      <button class="primary" id="go">${R.offers > 0 ? 'Done recruiting' : 'Start year ' + ((SEASON.year || 1) + 1)}</button>
     </div>`);
   ov.querySelectorAll('[data-offer]').forEach(b => b.onclick = () => {
     const r = R.board[+b.dataset.offer];
@@ -3869,13 +3870,13 @@ function showCareerEnd() {
   showOverlay(`
     <div class="card" role="dialog" aria-labelledby="cardH">
       <p class="eyebrow">Career complete</p>
-      <h2 id="cardH">${champs ? `${champs > 1 ? 'Two-time' : 'National'} champions!` : `${ME()} goes ${W0}-${L0}`}</h2>
+      <h2 id="cardH">${champs ? `${champs > 1 ? champs + '-time national' : 'National'} champions!` : `${ME()} goes ${W0}-${L0}`}</h2>
       ${years.map(y => `<p class="stats">Year ${y.year}: ${y.w}-${y.l} · final poll ${y.rank ? '#' + y.rank : 'unranked'}${y.bowl ? ' · ' + y.bowl : ''}${y.bell ? ' · kept the Bell' : ''}${y.award ? ` · won the ${AWARD}` : ''}</p>`).join('')}
       <p>Career stats: ${tot('passYds')} passing yards, ${tot('passTD')} passing TDs, ${tot('rushYds')} rushing yards, ${tot('rushTD')} rushing TDs</p>
       <div class="seg"><button class="btn" id="menu">Main menu</button><button class="primary" id="go">Start a new career</button></div>
     </div>`);
   if (champs || years.some(y => y.award)) startFireworks(true);
-  $('go').onclick = () => { newSeason(s.diff); showSeasonHub(); };
+  $('go').onclick = () => { newSeason(s.diff, null, s.years); showSeasonHub(); };
   $('menu').onclick = startScreen;
 }
 const awardScore = st => st.passYds / 25 + st.passTD * 5 + st.rushYds / 12 + st.rushTD * 5;
@@ -3982,8 +3983,8 @@ function showSeasonHub() {
   const sched = s.games.map((x, i) => `<li${i === s.week ? ' class="now"' : ''}>${x.title ? x.title + ': ' : ''}${x.home ? 'vs' : 'at'} ${rankTxt(x.rank)}${x.opp}${x.rival ? ' (rivalry)' : ''}${!x.result && x.weather !== 'clear' ? ` · ${x.weather === 'snow' ? 'snow' : 'rain'} forecast` : ''}${x.result ? ` <b class="${x.result.won ? 'w' : 'l'}">${x.result.won ? 'W' : 'L'} ${x.result.you}-${x.result.opp}${x.result.ot ? ' OT' : ''}</b>` : ''}</li>`).join('');
   showOverlay(`
     <div class="card season" role="dialog" aria-labelledby="cardH">
-      <p class="eyebrow">${g.rival ? 'Rivalry week · ' : ''}Year ${s.year || 1} of 2 · ${g.title || 'Week ' + (s.week + 1)}</p>
-      ${s.hist && s.hist.length && s.week === 0 ? `<p class="stats">Last year: ${s.hist[0].w}-${s.hist[0].l}${s.hist[0].rank ? ', finished #' + s.hist[0].rank : ''}. New faces: ${(s.newGuys || []).join(', ') || 'none'}.</p>` : ''}
+      <p class="eyebrow">${g.rival ? 'Rivalry week · ' : ''}Year ${s.year || 1} of ${s.years || 2} · ${g.title || 'Week ' + (s.week + 1)}</p>
+      ${s.hist && s.hist.length && s.week === 0 ? `<p class="stats">Last year: ${s.hist[s.hist.length - 1].w}-${s.hist[s.hist.length - 1].l}${s.hist[s.hist.length - 1].rank ? ', finished #' + s.hist[s.hist.length - 1].rank : ''}. New faces: ${(s.newGuys || []).join(', ') || 'none'}.</p>` : ''}
       ${g.rival ? `<p class="hype">The whole town is fired up. ${RIVAL[0]} comes to ${ME()} with ${TROPHY} on the line. ${s.bell ? 'The Bell is ours. Keep it home!' : `${RIVAL[0]} has it. Go take it back!`}</p>` : ''}
       <h2 id="cardH">${rankTxt(s.rank)}${ME()} (${s.w}-${s.l})</h2>
       <p class="stats">Next: ${g.home ? 'vs' : 'at'} ${rankTxt(g.rank)}${g.opp} ${g.mascot}${g.rival ? ` · rivalry game for ${TROPHY}` : ''} · ${wxTxt(g)}</p>
@@ -4007,16 +4008,16 @@ function showSeasonEnd() {
   const champ = last.title === 'National Championship' && last.result && last.result.won;
   showOverlay(`
     <div class="card" role="dialog" aria-labelledby="cardH">
-      <p class="eyebrow">Year ${s.year || 1} of 2 complete</p>
+      <p class="eyebrow">Year ${s.year || 1} of ${s.years || 2} complete</p>
       <h2 id="cardH">${champ ? 'National champions!' : `${ME()} finishes ${s.w}-${s.l}`}</h2>
       <p class="stats">Final poll: ${s.rank ? '#' + s.rank : 'unranked'}${last.title && last.result ? ` · ${last.title}: ${last.result.won ? 'won' : 'lost'} ${last.result.you}-${last.result.opp}` : ''}</p>
       ${bracketHtml(s)}
       <p>${wonAward ? `Your quarterback wins the ${AWARD}!` : `The ${AWARD} goes to ${best.name} of ${best.school}. Your quarterback finishes #${awardStanding(s)}.`}</p>
       <p>Season stats: ${s.stats.passYds} passing yards, ${s.stats.passTD} passing TDs, ${s.stats.rushYds} rushing yards, ${s.stats.rushTD} rushing TDs · ${s.stickers} helmet stickers${s.bell ? ` · ${TROPHY} is yours` : ''}</p>
-      <div class="seg"><button class="btn" id="menu">Main menu</button><button class="primary" id="go">${(s.year || 1) < 2 ? 'Go recruiting' : 'Career summary'}</button></div>
+      <div class="seg"><button class="btn" id="menu">Main menu</button><button class="primary" id="go">${(s.year || 1) < (s.years || 2) ? 'Go recruiting' : 'Career summary'}</button></div>
     </div>`);
   if (champ || wonAward) startFireworks(true);
-  $('go').onclick = (s.year || 1) < 2 ? showRecruiting : showCareerEnd;
+  $('go').onclick = (s.year || 1) < (s.years || 2) ? showRecruiting : showCareerEnd;
   $('menu').onclick = startScreen;
 }
 
@@ -4080,7 +4081,7 @@ function startScreen() {
   if (AWAY_AT) { AWAY_AT = null; buildFieldTex(); applyTeamKit(); }
   const cur = (G && G.diff) || (SEASON && SEASON.diff) || 'normal';
   G = null; P = null; updateHUDIdle(); renderRail(true); renderBook();
-  const canContinue = SEASON && (!SEASON.done || (SEASON.year || 1) < 2);      // after year 1 there's still recruiting and year 2
+  const canContinue = SEASON && (!SEASON.done || (SEASON.year || 1) < (SEASON.years || 2));      // after year 1 there's still recruiting and year 2
   showOverlay(`
     <div class="card" role="dialog" aria-labelledby="cardH">
       <p class="eyebrow">College gameday in Bullard</p>
@@ -4104,7 +4105,7 @@ function startScreen() {
       <p class="muted">Want to play a friend on their own phone or computer? Use <b>Play a friend online</b> at the top left.</p>
       <div class="seg">
         <button class="btn" id="season">Try to win a national championship</button>
-        ${canContinue ? `<button class="btn" id="cont">Continue career (year ${SEASON.year || 1}, ${SEASON.w}-${SEASON.l})</button>` : ''}
+        ${canContinue ? `<button class="btn" id="cont">Continue career (year ${SEASON.year || 1} of ${SEASON.years || 2}, ${SEASON.w}-${SEASON.l})</button><button class="btn" id="careerDel">Delete</button>` : ''}
       </div>
       <button class="btn" id="stadBtn">Your team: ${escH(curStad().n)} (${escH(curStad().st)})</button>
       <button class="btn" id="team">Build your team${TEAM.pts ? ` (${TEAM.pts} point${TEAM.pts === 1 ? '' : 's'} to spend)` : ''}</button>
@@ -4167,6 +4168,7 @@ function startScreen() {
   };
   wireInstall();
   if (canContinue) $('cont').onclick = showSeasonHub;
+  if ($('careerDel')) $('careerDel').onclick = e => { const b = e.currentTarget; if (b.dataset.sure) { SEASON = null; try { localStorage.removeItem(SAVE_KEY); } catch (_) {} startScreen(); } else { b.dataset.sure = '1'; b.textContent = 'Tap again to delete'; } };   // two taps so it isn't erased by accident
   $('team').onclick = () => teamScreen(startScreen);
   $("celeb").onclick = () => celebScreen(startScreen);
   $('designer').onclick = () => playDesigner(startScreen);
@@ -5755,6 +5757,7 @@ function stadiumScreen(back, onStart) {
       <p class="eyebrow">${onStart ? 'Start a career: pick your college team' : 'Pick your team'}</p>
       <h2 id="cardH">Play as any of the ${STADIUMS.length} FBS teams</h2>
       <p class="muted">Your team wears that school's colors and plays on its home field: end zones, turf and stadium name. Now: <b>${escH(curStad().st)}</b> (${escH(curStad().n)}).</p>
+      ${onStart ? `<p class="lkh" style="margin:6px 0 4px">How many seasons?</p><div class="seg" role="group" aria-label="Seasons">${[1, 2, 3, 4, 5].map(n => `<button class="btn" data-yrs="${n}" aria-pressed="${n === CAREER_YEARS}">${n}</button>`).join('')}</div>` : ''}
       <label class="lkh" for="stadQ">Search</label>
       <input id="stadQ" maxlength="30" placeholder="Type a school, nickname or stadium" style="display:block;width:100%;box-sizing:border-box;font:inherit;padding:8px;border-radius:8px;border:1px solid #9aa3ad;margin:4px 0 8px">
       <div id="stadList" style="max-height:48vh;overflow:auto;border:1px solid #9aa3ad;border-radius:8px;padding:4px 8px">
@@ -5776,6 +5779,7 @@ function stadiumScreen(back, onStart) {
     ov.querySelectorAll('[data-grp]').forEach(p => { p.hidden = ![...ov.querySelectorAll('[data-st]')].some(b => !b.hidden && STADIUMS[+b.dataset.st].conf === p.dataset.grp); });
   };
   $('stadDone').onclick = () => onStart ? onStart() : back();
+  ov.querySelectorAll('[data-yrs]').forEach(b => b.onclick = () => { CAREER_YEARS = +b.dataset.yrs; ov.querySelectorAll('[data-yrs]').forEach(x => x.setAttribute('aria-pressed', x === b)); });
   if (onStart) $('stadBack').onclick = () => back();
   const sel = ov.querySelector('[data-st][aria-pressed="true"]'); if (sel) $("stadList").scrollTop = sel.offsetTop - $("stadList").offsetTop - 80;
 }
