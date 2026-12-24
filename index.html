@@ -1140,7 +1140,7 @@ function saveMyPlays() {
 
 function buildPlay(id) {
   const pd = playById(id);
-  const L = G.los, c = MID + rnd(-2, 2), ds = G.off === "cpu" ? 1.1 / DIFF[G.diff].spd * (G.rate ? G.rate.md : 1) : DIFF[G.diff].spd * 1.05 * (G.rate ? G.rate.od : 1);   // your defense: harder = the computer's offense is quicker
+  const L = G.los, c = MID + rnd(-2, 2), ds = G.off === "cpu" ? 1.1 / DIFF[G.diff].spd * (G.rate ? G.rate.md : 1) : DIFF[G.diff].spd * .99 * (G.rate ? G.rate.od : 1);   // your defense: harder = the computer's offense is quicker
   const off = [], def = [];
   [-6, -3, 0, 3, 6].forEach((o, i) => off.push(mk('off', 'ol', L - 1.8, c + o, 5.0, { num: 70 + i, block: 'line' })));
   const qp = pd.qb || [-4.5, 0], rp = pd.rb || [-7, .5];
@@ -2176,7 +2176,7 @@ function defender(d, c, dt, D) {
       const dd = dist(d, c), lead = Math.min(.8, dd / d.spd * .6);
       tx = c.x + c.vx * lead; ty = c.y + c.vy * lead;
       // chasing YOUR runner: their defenders are a step faster than him (his request)
-      if (G.off !== 'cpu') spd = Math.min(spd, c.spd * .87);   // a bit quicker than your fresh runner: in between too hard and too easy
+      if (G.off !== 'cpu') spd = Math.min(spd, c.spd * .84);   // a bit quicker than your fresh runner: in between too hard and too easy
       else if (c !== p.qb || !canThrow()) spd = Math.min(spd, c.spd * CARRIER_SPEED * CPU_CARRIER * .94);   // their runner outruns your defenders too
     } else if (d.zone) {
       // zone: guard an area; drift toward the receiver who comes into it
