@@ -661,8 +661,8 @@ function teamScreen(back) {
   showOverlay(`
     <div class="card wide" role="dialog" aria-labelledby="cardH">
       <p class="eyebrow">Build your team</p>
-      <h2 id="cardH">Bullard Panthers</h2>
-      <p>Rename your players, pick their numbers, and spend upgrade points. You earn points every game: 3 for a win, 1 for a loss, plus 1 for each touchdown. Lowering a rating gives the point back.</p>
+      <h2 id="cardH">${escH(curStad().n)} ${escH(curStad().m)}</h2>
+      <p>Rename your players, pick their numbers, and spend upgrade points. You earn 0 to 5 points a game, depending on how you play: 2 for a win, plus more for touchdowns and big wins. Lowering a rating gives the point back.</p>
       <p class="stats tpts">Upgrade points: <b>${TEAM.pts}</b></p>
       <div class="tlist">${SLOTS.map(row).join('')}${lockerHtml()}</div>
       <div class="seg"><button class="btn" id="treset">Reset team</button><button class="primary" id="go">Done</button></div>
