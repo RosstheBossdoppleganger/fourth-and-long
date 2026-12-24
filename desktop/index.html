@@ -496,7 +496,7 @@ const STAT_MIN = 3, STAT_MAX = 10;
 function freshTeam() {
   const p = {};
   for (const s of SLOTS) { p[s.k] = { name: s.name, num: s.num }; for (const st of s.stats) p[s.k][st] = 5; }
-  return { pts: 0, p, start15: true, zero69: true };   // everyone starts at 0 and earns 2-5 a game
+  return { pts: 0, p, start15: true, zero69: true };   // everyone starts at 0 and earns 0-5 a game
 }
 let TEAM = freshTeam();
 try {
@@ -696,7 +696,7 @@ function teamScreen(back) {
 function awardTeamPoints(won) {
   const td = G.stats ? G.stats.passTD + G.stats.rushTD : 0;
   const margin = (G.you || 0) - (G.cpu || 0);
-  let n = G.season ? (won ? 1 : 0) + (td >= 4 ? 1 : 0) : 2 + (won ? 1 : 0) + (td >= 3 ? 1 : 0) + (td >= 5 || margin >= 21 ? 1 : 0);   // a quick game: 2 for playing, up to 5 for a big win   // a career pays just a little: 1 for a win, 1 more for a big day
+  let n = G.season ? (won ? 1 : 0) + (td >= 4 ? 1 : 0) : (won ? 2 : 0) + (td >= 2 ? 1 : 0) + (td >= 4 ? 1 : 0) + (td >= 5 || margin >= 21 ? 1 : 0);   // a quick game: 0 for a bad loss, up to 5 for a big win   // a career pays just a little: 1 for a win, 1 more for a big day
   n = Math.min(n, Math.max(0, 5 - (G.ptsGot || 0))); G.ptsGot = (G.ptsGot || 0) + n;   // never more than 5 in one game   // a career game never pays more than 5 in all
   TEAM.pts += n;
   const before = TEAM.wins || 0;
