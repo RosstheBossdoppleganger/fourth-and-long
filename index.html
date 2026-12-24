@@ -1859,7 +1859,7 @@ function update(dt) {
     const m = Math.hypot(ix, iy); if (m > 1) { ix /= m; iy /= m; }
     const a = Math.min(1, dt * 10 * TRAC());
     c.carryT = (c.carryT || 0) + dt;
-    const tired = aiOff() ? 1 : .82 - clamp((c.carryT - .6) * .07, 0, .21);   // yours starts at full speed like everyone, then tires on a long run so they can catch you (like real life)
+    const tired = aiOff() ? 1 : .82 - Math.min(.15, Math.floor(c.carryT / 3) * .03);   // full speed for 3 seconds, then a little slower every 3 seconds (like Retro Bowl)
     let cs = aiOff() ? c.spd * CARRIER_SPEED * CPU_CARRIER : c.spd * tired;   // (his call); theirs is quicker than your defenders (his requests)
     if (c.spinT > 0) {                           // spin move: whirl around, a little slower
       c.spinT -= dt; cs *= .82;
