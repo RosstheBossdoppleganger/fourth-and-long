@@ -507,7 +507,7 @@ function freshTeam() {
 let TEAM = freshTeam();
 try {
   const t = JSON.parse(localStorage.getItem(TEAM_KEY) || 'null');
-  if (t && t.p) { for (const s of SLOTS) TEAM.p[s.k] = Object.assign(TEAM.p[s.k], t.p[s.k] || {}); TEAM.pts = t.pts | 0; TEAM.wins = t.wins | 0; if (t.look) TEAM.look = t.look; TEAM.rbbSet = !!t.rbbSet;
+  if (t && t.p) { for (const s of SLOTS) TEAM.p[s.k] = Object.assign(TEAM.p[s.k], t.p[s.k] || {}); TEAM.pts = t.pts | 0; TEAM.wins = t.wins | 0; if (t.look) TEAM.look = t.look; TEAM.rbbSet = !!t.rbbSet; TEAM.ptsSince = t.ptsSince || 0;
     let cleared = false;
     for (const s of SLOTS) if (OLD_NAMES.includes(TEAM.p[s.k].name)) { TEAM.p[s.k].name = ''; cleared = true; }
     if (cleared) saveTeam();
@@ -515,6 +515,14 @@ try {
     if (!t.zero69) { TEAM.pts = 0; saveTeam(); }       // one time: saved points wiped, from now on 2-5 a game (his call)
   }
 } catch (_) {}
+// every 5 days the unspent Build Your Team points go back to 0 (upgrades you bought stay)
+const PTS_DAYS = 5, DAY_MS = 864e5;
+function checkPtsReset() {
+  const now = Date.now();
+  if (!TEAM.ptsSince) { TEAM.ptsSince = now; saveTeam(); return; }
+  if (now - TEAM.ptsSince >= PTS_DAYS * DAY_MS) { TEAM.pts = 0; TEAM.ptsSince = now; saveTeam(); }
+}
+const ptsDaysLeft = () => Math.max(1, Math.ceil((TEAM.ptsSince + PTS_DAYS * DAY_MS - Date.now()) / DAY_MS));
 function saveTeam() { try { localStorage.setItem(TEAM_KEY, JSON.stringify(TEAM)); } catch (_) {} }
 // a player's rating, 5 is average. Your Bullard upgrades only help YOUR offense: when the computer
 // has the ball its players are plain average (they used to borrow your ratings)
@@ -663,7 +671,7 @@ function teamScreen(back) {
       <p class="eyebrow">Build your team</p>
       <h2 id="cardH">${escH(curStad().n)} ${escH(curStad().m)}</h2>
       <p>Rename your players, pick their numbers, and spend upgrade points. You earn 0 to 5 points a game, depending on how you play: 2 for a win, plus more for touchdowns and big wins. Lowering a rating gives the point back.</p>
-      <p class="stats tpts">Upgrade points: <b>${TEAM.pts}</b></p>
+      <p class="stats tpts">Upgrade points: <b>${TEAM.pts}</b> <small>(points reset to 0 in ${ptsDaysLeft()} day${ptsDaysLeft() === 1 ? '' : 's'})</small></p>
       <div class="tlist">${SLOTS.map(row).join('')}${lockerHtml()}</div>
       <div class="seg"><button class="btn" id="treset">Reset team</button><button class="primary" id="go">Done</button></div>
     </div>`);
@@ -4093,6 +4101,7 @@ function sendIdea() {
 }
 function startScreen() {
   rtgCam(false);
+  checkPtsReset();
   if (AWAY_AT) { AWAY_AT = null; buildFieldTex(); applyTeamKit(); }
   const cur = (G && G.diff) || (SEASON && SEASON.diff) || 'normal';
   G = null; P = null; updateHUDIdle(); renderRail(true); renderBook();
