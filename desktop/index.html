@@ -3930,29 +3930,40 @@ function recordSeasonGame(won) {
   saveSeason();
   return { lines };
 }
-// postseason: a winning record makes the 8-team playoff (lose and you're out); a .500ish team goes to a bowl
-const ROUNDS = ['Playoff Quarterfinal', 'Playoff Semifinal', 'National Championship'];
+// postseason: the top 24 make the playoff (lose and you're out); a .500ish team goes to a bowl
+// 24-team bracket: seeds 1-8 get a bye; 9-24 play the first round (17v16, 24v9, 21v12, 20v13, 22v11, 19v14, 23v10, 18v15)
+const ROUNDS = ['Playoff First Round', 'Playoff Second Round', 'Playoff Quarterfinal', 'Playoff Semifinal', 'National Championship'];
+const R1_ORDER = [17, 16, 24, 9, 21, 12, 20, 13, 22, 11, 19, 14, 23, 10, 18, 15];
+const BYE_ORDER = [1, 8, 5, 4, 6, 3, 7, 2];           // each one meets the winner of the first-round game in the same spot
+const brOff = s => s.bracket && !s.bracket.v24 ? 2 : 0;   // careers saved during the old 8-team playoff keep going
 function planPostseason(s, gm, won) {
   if (s.week < s.games.length) return;
   const ri2 = ROUNDS.indexOf(gm.title);
   if (!gm.title) {                                                // regular season just ended
-    if (s.w >= 7) { makeBracket(s); pushRound(s, 0); }
+    if ((s.rank && s.rank <= 24) || s.w >= 7) {
+      makeBracket(s);
+      const me = s.bracket.r[0].concat(s.bracket.byes).find(t => t.you);
+      if (me.seed <= 8) { playRound(s, 0, false); pushRound(s, 1); }   // a top-8 seed skips the first round
+      else pushRound(s, 0);
+    }
     else if (s.w >= 5) { const t = TEAMS[ri(0, TEAMS.length - 1)]; s.games.push({ opp: t[0], mascot: t[1], rank: Math.random() < .6 ? ri(8, 25) : null, home: false, title: 'Bowl Game' }); }
     else s.done = true;
   } else if (ri2 >= 0) {
-    playRound(s, ri2, won);
-    if (won && ri2 < 2) pushRound(s, ri2 + 1); else s.done = true;
+    const off = brOff(s);
+    playRound(s, ri2 - off, won);
+    if (won && ri2 < ROUNDS.length - 1) pushRound(s, ri2 + 1 - off); else s.done = true;
   } else s.done = true;
 }
-// eight teams seeded by the poll; slot order 1v8, 4v5, 3v6, 2v7 so the top seeds meet in the final
+// the 23 best other teams (by rating, with a little luck) fill the poll around you; seed = poll spot
 function makeBracket(s) {
-  const pool = TEAMS.map(t => t).sort(() => Math.random() - .5).slice(0, 7);
-  const teams = pool.map(t => ({ name: t[0], mascot: t[1], rank: ri(1, 25) }));
-  teams.push({ name: ME(), mascot: (stadByName(ME()) || curStad()).m, rank: s.rank || 26, you: true });
-  teams.sort((a, b) => a.rank - b.rank || (a.you ? -1 : 1));
-  teams.forEach((t, i) => t.seed = i + 1);
-  const order = [1, 8, 4, 5, 3, 6, 2, 7].map(n => teams[n - 1]);
-  s.bracket = { r: [order] };
+  const pool = STADIUMS.filter(t => t.n !== ME()).map(t => ({ t, k: teamRate(t.n).ovr + rnd(0, 9) })).sort((a, b) => b.k - a.k).slice(0, 23);
+  const mySeed = s.rank && s.rank <= 24 ? s.rank : 24;
+  const seeds = [];
+  let n = 1;
+  for (const { t } of pool) { if (n === mySeed) n++; seeds.push({ name: t.n, mascot: t.m, rank: n, seed: n }); n++; }
+  seeds.push({ name: ME(), mascot: (stadByName(ME()) || curStad()).m, rank: s.rank || 26, seed: mySeed, you: true });
+  const bySeed = k => seeds.find(t => t.seed === k);
+  s.bracket = { v24: true, r: [R1_ORDER.map(bySeed)], byes: BYE_ORDER.map(bySeed) };
 }
 function myMatch(s, round) {
   const slots = s.bracket.r[round], i = slots.findIndex(t => t.you);
@@ -3960,7 +3971,7 @@ function myMatch(s, round) {
 }
 function pushRound(s, round) {
   const o = myMatch(s, round), me = s.bracket.r[round].find(t => t.you);
-  s.games.push({ opp: o.name, mascot: o.mascot, rank: o.rank <= 25 ? o.rank : null, home: me.seed < o.seed, title: ROUNDS[round], seed: me.seed, oppSeed: o.seed });
+  s.games.push({ opp: o.name, mascot: o.mascot, rank: o.rank <= 25 ? o.rank : null, home: me.seed < o.seed, title: ROUNDS[round + brOff(s)], seed: me.seed, oppSeed: o.seed });
 }
 // finish a round: your game counts for real, the other games are played out (the better seed usually wins)
 function playRound(s, round, won) {
@@ -3970,22 +3981,24 @@ function playRound(s, round, won) {
     if (a.you || b.you) next.push(won ? (a.you ? a : b) : (a.you ? b : a));
     else next.push(Math.random() < (a.seed < b.seed ? .62 : .38) ? a : b);
   }
-  s.bracket.r[round + 1] = next;
+  s.bracket.r[round + 1] = s.bracket.v24 && round === 0 ? s.bracket.byes.flatMap((b, i) => [b, next[i]]) : next;
 }
 function bracketHtml(s) {
   if (!s.bracket) return '';
-  const nm = t => `${t.you ? '<b>' : ''}(${t.seed}) ${t.name}${t.you ? '</b>' : ''}`;
+  const v24 = s.bracket.v24, names = v24 ? ['First round', 'Second round', 'Quarterfinals', 'Semifinals', 'National Championship'] : ['Quarterfinals', 'Semifinals', 'Championship'];
+  const nm = t => `${t.you ? '<b>' : ''}(${t.seed}) ${escH(t.name)}${t.you ? '</b>' : ''}`;
   const rows = s.bracket.r.map((slots, round) => {
-    if (round === 3) return `<li>Champion: ${nm(slots[0])}</li>`;
+    if (round === names.length) return `<li><b>Champion: ${nm(slots[0])}</b></li>`;
     const games = [];
     for (let i = 0; i < slots.length; i += 2) {
-      const w = s.bracket.r[round + 1] ? s.bracket.r[round + 1][i / 2] : null;
-      const tag = t => w ? (w === t ? nm(t) + ' ✓' : `<s>${nm(t)}</s>`) : nm(t);
-      games.push(`${tag(slots[i])} vs ${tag(slots[i + 1])}`);
+      const w = s.bracket.r[round + 1] ? (v24 && round === 0 ? s.bracket.r[1][i + 1] : s.bracket.r[round + 1][i / 2]) : null;
+      const tag = t => w ? (w === t || (w.name === t.name && w.seed === t.seed) ? nm(t) + ' ✓' : `<s>${nm(t)}</s>`) : nm(t);
+      games.push(`<div>${tag(slots[i])} vs ${tag(slots[i + 1])}</div>`);
     }
-    return `<li>${['Quarterfinals', 'Semifinals', 'Championship'][round]}: ${games.join(' · ')}</li>`;
+    return `<li><b>${names[round]}</b>${games.join('')}</li>`;
   }).join('');
-  return `<p class="lkh">Playoff bracket</p><ol class="sched">${rows}</ol>`;
+  const byes = v24 && s.bracket.r.length === 1 ? `<li><b>Byes (seeds 1-8)</b><div>${s.bracket.byes.map(nm).join(' · ')}</div></li>` : '';
+  return `<p class="lkh">${v24 ? '24-team playoff' : 'Playoff'} bracket</p><ol class="sched" style="max-height:34vh;overflow:auto">${byes}${rows}</ol>`;
 }
 function showSeasonHub() {
   if (SEASON && SEASON.team && STAD !== SEASON.team) { STAD = SEASON.team; buildFieldTex(); applyTeamKit(); }   // you play as your career team
