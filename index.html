@@ -4294,7 +4294,7 @@ function renderRail(force) {
   }
   if (G.phase === 'call') {
     const last = G.last && G.last !== 'fg' && G.last !== 'punt' ? playById(G.last) : null;
-    rail.innerHTML =
+    rail.innerHTML = (G.rtg && !G.conv ? `<p class="status">Pick your play before the snap, or the coach calls one in a few seconds.</p>` : '') +
       `<button class="call" id="toBook"><span class="k">↓</span><b>Open playbook</b><small>Scroll down to pick a play</small></button>` +
       (last ? `<button class="call" data-call="${last.id}"><span class="k">${last.key}</span><b>Run it again</b><small>${last.name}</small></button>` : '') +
       (LAST_HL ? `<button class="call" id="replayBtn"><span class="k">${kl('replay')}</span><b>Replay</b><small>${LAST_HL.what}</small></button>` : '');
@@ -7664,8 +7664,8 @@ function frame(now) {
     requestAnimationFrame(frame); return;
   }
   if (G && P && (G.phase === 'live' || G.phase === 'dead') && ov.hidden) { recordFrame(dt); sealHighlight(); }
-  if (G && G.rtg && myOff() && G.phase === 'call' && ov.hidden && !REPLAY && G.rtg !== 'qb' && !G.conv) { G.rtgWait = (G.rtgWait || 0) + dt; if (G.rtgWait > 1.4) { G.rtgWait = 0; rtgCall(); } }
-  if (G && G.rtg === 'qb' && myOff() && G.phase === 'call' && ov.hidden && !REPLAY && !G.conv) { G.rtgWait = (G.rtgWait || 0) + dt; if (G.rtgWait > 6) { G.rtgWait = 0; rtgCall(); } }   // QB: pick your own, or the coach sends one in
+  if (G && G.rtg && myOff() && G.phase === 'call' && ov.hidden && !REPLAY && G.rtg !== 'qb' && !G.conv) { G.rtgWait = (G.rtgWait || 0) + dt; if (G.rtgWait > 10) { G.rtgWait = 0; rtgCall(); } }   // back or receiver: you pick the play too (the coach sends one in if you wait)
+  if (G && G.rtg === 'qb' && myOff() && G.phase === 'call' && ov.hidden && !REPLAY && !G.conv) { G.rtgWait = (G.rtgWait || 0) + dt; if (G.rtgWait > 10) { G.rtgWait = 0; rtgCall(); } }   // QB: pick your own, or the coach sends one in
   if (aiOff() && G.phase === 'call' && ov.hidden && !REPLAY) { G.aiWait = (G.aiWait || 0) + dt; if (G.aiWait > (MY_DEF || G.rtg || G.conv ? 1.6 : 15)) { G.aiWait = 0; aiCall(); } }   // the computer calls its play
   if (G && P && G.phase === 'live' && !P.over && ov.hidden) {
     if (P.firstAtSnap == null) P.firstAtSnap = G.first;
