@@ -4753,7 +4753,7 @@ function rtgHub(diff) {
         <div><h2 id="cardH" style="margin:0">${escH(r.name || 'You')} #${r.num}</h2><p style="margin:0">${'★'.repeat(r.stars)} ${RTG_POS.find(p => p[0] === r.pos)[1]}, ${escH(t.n)} ${escH(t.m)} (${sw}-${sl})</p></div>
         <div style="margin-left:auto;text-align:center"><small>OVR</small><br><b style="font-size:30px">${ovr}</b></div></div>
       <p class="lkh" style="margin-top:10px">Upgrades: <b>${r.pts}</b> point${r.pts === 1 ? '' : 's'} to spend</p>
-      <p class="muted">Earn points by playing well: yards, touchdowns and wins. Each step costs more as you get better.</p>
+      <p class="muted">Earn 0 to 5 points a game by playing well: yards, touchdowns and wins. Each step costs more as you get better.</p>
       ${attrRows}
       <p class="lkh" style="margin-top:10px">Schedule</p>
       <div style="max-height:26vh;overflow:auto;border:1px solid #9aa3ad;border-radius:8px;padding:4px 8px">${r.sched.map((x, i) => `<div style="display:flex;justify-content:space-between;${i === wk ? 'font-weight:800' : ''}"><span>${x.title ? x.title + (x.seed ? ` (${x.seed}) vs (${x.oppSeed})` : '') + ':' : 'Week ' + (i + 1) + ':'} ${isHome(x, i) ? 'vs' : 'at'} ${escH(x.opp)} (${teamRate(x.opp).ovr})</span><span>${x.res || (i === wk ? 'Next' : '')}</span></div>`).join('')}</div>
@@ -4836,7 +4836,7 @@ function rtgFinish(won) {
   RTG.yds = (RTG.yds || 0) + st.yds; RTG.td = (RTG.td || 0) + st.td; RTG.rec = (RTG.rec || 0) + st.rec;
   if (RTG.v2) {
     // upgrade points: a little for showing up, more for a big game (about one upgrade a game, slower as you get better)
-    const gain = clamp(2 + Math.floor(st.yds / (RTG.pos === "qb" ? 110 : 55)) + st.td + (won ? 1 : 0), 2, 7);   // 2 for showing up, up to 7 for a huge game (his call): 1-2 most games, 4 at most
+    const gain = clamp(Math.floor(st.yds / (RTG.pos === "qb" ? 110 : 55)) + st.td + (won ? 1 : 0), 0, 5);   // 0-5 a game, all from how you played (his call)   // 2 for showing up, up to 7 for a huge game (his call): 1-2 most games, 4 at most
     RTG.pts = (RTG.pts || 0) + gain; G.rtgGain = gain;
     const g = RTG.sched[RTG.week]; if (g) g.res = `${won ? 'W' : 'L'} ${G.you}-${G.cpu}`;
     RTG.week++;
