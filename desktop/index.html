@@ -564,7 +564,7 @@ function recordFrame(dt) {
   if (!TAPE || TAPE.play !== P) TAPE = { play: P, frames: [], acc: 0, after: 0 };
   if (P.over) { TAPE.after += dt; if (TAPE.after > 1.6) return; }         // keep a beat after the whistle (the tackle, the celebration)
   TAPE.acc += dt; if (TAPE.acc < 1 / 30) return; TAPE.acc = 0;
-  const holder = P.ball || P.kick ? null : (P.carrier || P.qb);
+  const holder = P.ball || P.kick ? null : P.hand ? P.qb : (P.carrier || P.qb);   // the QB has it until the handoff
   let ball = null;
   const B = P.ball || P.kick;
   if (B) {
@@ -1236,7 +1236,8 @@ function buildPlay(id) {
            carrier: pd.carrier ? ({ qb, rb, r3, r4 }[pd.carrier] || rb) : pd.kind === 'run' ? rb : qb,
            passer: pd.passer ? ({ qb, rb })[pd.passer] : null,
            pitchTo: pd.pitchMan ? ({ qb, rb, r3, r4 })[pd.pitchMan] : (pd.pitchRoute && pd.pitchRoute.rb ? rb : null),
-           ball: null, t: -.55, over: false, toast: null };
+           ball: null, t: -.55, over: false, toast: null,
+           hand: pd.kind === 'run' && pd.id !== 'wildcat' && pd.carrier !== 'qb' ? ({ qb, rb, r3, r4 }[pd.carrier] || rb) : null };   // run plays: the QB takes the snap and hands it off
 }
 
 /* Playbook diagrams: offense moves up the page. */
@@ -1788,6 +1789,15 @@ function steer(e, tx, ty, spd, dt, k = 8) {
 }
 // Stride: like a real runner, faster mostly means longer strides, and the legs turn over only a bit quicker
 // (about 2.4 stride cycles a second at a full sprint). Also tracks how hard he's turning, so he can lean into cuts.
+// the handoff: the QB takes a drop step with the ball, turns and meets the runner, then puts it in his belly
+function handQB(p, dt) {
+  const q = p.qb, r = p.hand, ht = p.t;
+  const tx = ht < .2 ? q.x - 1.2 : r.x + .5, ty = ht < .2 ? q.y + (r.y - q.y) * .3 : r.y + (r.y > q.y ? -.4 : .4);
+  const dx = tx - q.x, dy = ty - q.y, d = Math.hypot(dx, dy);
+  if (d > .05) { const sp = Math.min(d / Math.max(dt, .001), 8.5); q.vx = dx / d * sp; q.vy = dy / d * sp; } else { q.vx *= .5; q.vy *= .5; }
+  move(q, dt);
+  if ((ht > .3 && Math.hypot(q.x - r.x, q.y - r.y) < 1.5) || ht > .8) { p.hand = null; q.vx *= .4; q.vy *= .4; }   // handed off
+}
 function move(e, dt) {
   e.x += e.vx * dt; e.y += e.vy * dt;
   const sp = Math.hypot(e.vx, e.vy);
@@ -1871,7 +1881,8 @@ function update(dt) {
     const a = Math.min(1, dt * 10 * TRAC());
     c.carryT = (c.carryT || 0) + dt;
     const tired = aiOff() ? 1 : .745 - Math.min(.15, Math.floor(c.carryT / 3) * .03);   // full speed for 3 seconds, then a little slower every 3 seconds (like Retro Bowl)
-    let cs = aiOff() ? c.spd * CARRIER_SPEED * CPU_CARRIER : c.spd * tired;   // (his call); theirs is quicker than your defenders (his requests)
+    let cs = aiOff() ? c.spd * CARRIER_SPEED * CPU_CARRIER : c.spd * tired;
+    if (p.hand && p.t >= 0) cs *= .7;                                   // taking the handoff: a step slower until it's in his hands   // (his call); theirs is quicker than your defenders (his requests)
     if (c.spinT > 0) {                           // spin move: whirl around, a little slower
       c.spinT -= dt; cs *= .82;
       c.dir = c.spinFrom + c.spinSide * (1 - Math.max(0, c.spinT) / .42) * Math.PI * 2;
@@ -1887,6 +1898,7 @@ function update(dt) {
   // offense non-carriers
   for (const o of p.off) {
     if (o === c || o === p.diveMiss) continue;
+    if (p.hand && o === p.qb && p.t >= 0) { handQB(p, dt); continue; }
     // the target tracks the ball: on a led throw right away, otherwise as it comes down
     const bl = p.ball;
     if (bl && !bl.pitch && bl.rec === o && myOff()) {      // your throw: you steer the receiver it's going to (let go and he tracks it himself)
