@@ -4297,6 +4297,7 @@ function renderRail(force) {
     rail.innerHTML = (G.rtg && !G.conv ? `<p class="status">Pick your play before the snap, or the coach calls one in a few seconds.</p>` : '') +
       `<button class="call" id="toBook"><span class="k">↓</span><b>Open playbook</b><small>Scroll down to pick a play</small></button>` +
       (last ? `<button class="call" data-call="${last.id}"><span class="k">${last.key}</span><b>Run it again</b><small>${last.name}</small></button>` : '') +
+      (!G.conv && fgDist() <= 57 ? `<button class="call" data-call="fg"><span class="k">FG</span><b>Kick a field goal</b><small>${fgDist()}-yard try</small></button>` : '') +   // inside the 40: the kick is one tap away
       (LAST_HL ? `<button class="call" id="replayBtn"><span class="k">${kl('replay')}</span><b>Replay</b><small>${LAST_HL.what}</small></button>` : '');
     if ($('replayBtn')) $('replayBtn').onclick = () => startReplay(LAST_HL);
     $('toBook').onclick = () => {
