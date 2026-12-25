@@ -392,20 +392,37 @@ const wxTxt = g => `${g.time === 'day' ? 'Day' : 'Night'} game${g.weather === 's
 function makePrecip() {
   PRECIP = [];
   if (WX.weather === 'clear') return;
-  const n = WX.weather === 'snow' ? 260 : 220;
-  for (let i = 0; i < n; i++) PRECIP.push({ x: Math.random(), y: Math.random(), z: .4 + Math.random() * .6, w: Math.random() * 6.28 });
+  const snow = WX.weather === 'snow', n = snow ? 520 : 220;
+  // snow: most flakes far away (small, faint, slow), a few big soft ones right in front of the camera
+  for (let i = 0; i < n; i++) PRECIP.push({ x: Math.random(), y: Math.random(), z: snow ? Math.pow(Math.random(), 1.7) : .4 + Math.random() * .6, w: Math.random() * 6.28, f: .5 + Math.random() * 1.2 });
 }
+let SNOWFLAKE = null;
 function drawPrecip(dt) {
   if (!PRECIP.length) return;
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   const snow = WX.weather === 'snow', t = performance.now() / 1000;
   if (snow) {
-    ctx.fillStyle = 'rgba(255,255,255,.85)';
-    for (const f of PRECIP) {
-      f.y += dt * .07 * f.z; f.x += dt * (.012 + Math.sin(t * .9 + f.w) * .02) * f.z;
-      if (f.y > 1) { f.y -= 1; f.x = Math.random(); } if (f.x > 1) f.x -= 1; if (f.x < 0) f.x += 1;
-      ctx.beginPath(); ctx.arc(f.x * W, f.y * H, 1 + f.z * 1.8, 0, 7); ctx.fill();
+    // a soft haze: snow in the air makes the far end look washed out
+    const hz = ctx.createLinearGradient(0, 0, 0, H * .65), day = WX.time === 'day';
+    hz.addColorStop(0, day ? 'rgba(232,238,244,.22)' : 'rgba(170,182,196,.12)'); hz.addColorStop(1, 'rgba(232,238,244,0)');
+    ctx.fillStyle = hz; ctx.fillRect(0, 0, W, H * .65);
+    if (!SNOWFLAKE) {                                    // one soft round flake, drawn many times
+      SNOWFLAKE = document.createElement('canvas'); SNOWFLAKE.width = SNOWFLAKE.height = 32;
+      const sg = SNOWFLAKE.getContext('2d'), rg = sg.createRadialGradient(16, 16, 0, 16, 16, 16);
+      rg.addColorStop(0, 'rgba(255,255,255,1)'); rg.addColorStop(.45, 'rgba(255,255,255,.85)'); rg.addColorStop(1, 'rgba(255,255,255,0)');
+      sg.fillStyle = rg; sg.fillRect(0, 0, 32, 32);
     }
+    const gust = .015 + Math.sin(t * .23) * .03 + Math.sin(t * .71 + 1) * .012;   // the wind comes and goes
+    for (const f of PRECIP) {
+      const z = f.z;
+      f.y += dt * (.025 + z * .13);
+      f.x += dt * (gust * (.35 + z) + Math.sin(t * f.f + f.w) * .022 * (.3 + z));   // each flake drifts and flutters on its own
+      if (f.y > 1.03) { f.y -= 1.06; f.x = Math.random(); } if (f.x > 1.03) f.x -= 1.06; if (f.x < -.03) f.x += 1.06;
+      const r = .7 + z * z * 6.5;
+      ctx.globalAlpha = (.3 + z * .6) * (day ? 1 : .85);
+      ctx.drawImage(SNOWFLAKE, f.x * W - r, f.y * H - r, r * 2, r * 2);
+    }
+    ctx.globalAlpha = 1;
   } else {
     ctx.strokeStyle = 'rgba(190,210,235,.45)'; ctx.lineWidth = 1;
     ctx.beginPath();
@@ -422,7 +439,13 @@ function drawGroundWx() {
   if (WX.weather === 'clear') return;
   const q = [proj(-6, -6), proj(126, -6), proj(126, FW + 8), proj(-6, FW + 8)];
   if (WX.weather === 'snow') {
-    poly(q, 'rgba(240,244,250,.55)');
+    poly(q, 'rgba(240,244,250,.42)');
+    // patchy cover: thicker in some spots, thinner where players have run
+    for (let i = 0; i < 70; i++) {
+      const px = (i * 37.7) % 124 - 2, py = (i * 19.3) % (FW + 6) - 3, p = proj(px, py), rr = 2 + (i * 7 % 5);
+      ctx.fillStyle = i % 3 ? 'rgba(250,252,255,.28)' : 'rgba(205,214,224,.22)';
+      ctx.beginPath(); ctx.ellipse(p.sx, p.sy, rr * p.k, rr * .45 * p.k, 0, 0, 7); ctx.fill();
+    }
     // drifts piled along the sidelines and in the end zones
     ctx.fillStyle = 'rgba(250,252,255,.8)';
     for (let x = -4; x <= 124; x += 7) for (const y of [-3, FW + 4]) {
@@ -509,8 +532,8 @@ try {
     if (!t.zero69) { TEAM.pts = 0; saveTeam(); }       // one time: saved points wiped, from now on 2-5 a game (his call)
   }
 } catch (_) {}
-// every 2 days the Build Your Team points go back to 0 and the upgrades reset (names and numbers stay)
-const PTS_DAYS = 2, DAY_MS = 864e5;
+// every 24 hours the Build Your Team points go back to 0 and the upgrades reset (names and numbers stay)
+const PTS_DAYS = 1, DAY_MS = 864e5;
 function checkPtsReset() {
   const now = Date.now();
   if (!TEAM.ptsSince) { TEAM.ptsSince = now; saveTeam(); return; }
@@ -520,7 +543,7 @@ function checkPtsReset() {
     TEAM.pts = 0; TEAM.ptsSince = now; saveTeam();
   }
 }
-const ptsDaysLeft = () => Math.max(1, Math.ceil((TEAM.ptsSince + PTS_DAYS * DAY_MS - Date.now()) / DAY_MS));
+const ptsHoursLeft = () => Math.max(1, Math.ceil((TEAM.ptsSince + PTS_DAYS * DAY_MS - Date.now()) / 36e5));
 function saveTeam() { try { localStorage.setItem(TEAM_KEY, JSON.stringify(TEAM)); } catch (_) {} }
 // a player's rating, 5 is average. Your Bullard upgrades only help YOUR offense: when the computer
 // has the ball its players are plain average (they used to borrow your ratings)
@@ -669,7 +692,7 @@ function teamScreen(back) {
       <p class="eyebrow">Build your team</p>
       <h2 id="cardH">${escH(curStad().n)} ${escH(curStad().m)}</h2>
       <p>Rename your players, pick their numbers, and spend upgrade points. You earn 0 to 5 points a game, depending on how you play: 2 for a win, plus more for touchdowns and big wins. Lowering a rating gives the point back.</p>
-      <p class="stats tpts">Upgrade points: <b>${TEAM.pts}</b> <small>(points and upgrades reset in ${ptsDaysLeft()} day${ptsDaysLeft() === 1 ? '' : 's'})</small></p>
+      <p class="stats tpts">Upgrade points: <b>${TEAM.pts}</b> <small>(points and upgrades reset in ${ptsHoursLeft()} hour${ptsHoursLeft() === 1 ? '' : 's'})</small></p>
       <div class="tlist">${SLOTS.map(row).join('')}${lockerHtml()}</div>
       <div class="seg"><button class="btn" id="treset">Reset team</button><button class="primary" id="go">Done</button></div>
     </div>`);
